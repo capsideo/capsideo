@@ -266,9 +266,9 @@ Equivalent to `capsid init bioconda:PACKAGE`.
 
 ## `capsid bot`
 
-The robot behind the hub's weekly update workflow. It reads Bioconda's channel data and recent
-commits, compares them with the local `recipes/` tree, and generates recipes for new tools and new
-versions.
+The robot behind the hub's weekly update workflow. It reads Bioconda's channel data (packages with
+a `linux-64` or `noarch` build), compares it with the local `recipes/` tree, and generates recipes for
+new tools and new versions.
 
 ```
 capsid bot check [--days/-d 7] [--limit/-l 15] [--tools/-t a,b] [--recipes-dir/-r recipes]

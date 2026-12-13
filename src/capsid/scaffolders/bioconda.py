@@ -3,11 +3,15 @@ Bioconda Scaffolder / Migrator: imports legacy meta.yaml recipes from Bioconda a
 """
 
 import re
+from collections.abc import Callable
 
 import httpx
 import yaml
 
 from capsid.models import BuildConfig, BuildType, Platform, Recipe, TestConfig
+
+UNRESOLVED = "unresolved"
+JINJA_FILTERS: dict[str, Callable[[str], str]] = {"lower": str.lower, "upper": str.upper, "trim": str.strip}
 
 
 def clean_jinja_yaml(text: str) -> tuple[str, dict[str, str]]:
@@ -21,14 +25,19 @@ def clean_jinja_yaml(text: str) -> tuple[str, dict[str, str]]:
             k, v = match.group(1).strip(), match.group(2).strip()
             variables[k] = v
 
-    # Replace simple Jinja placeholders {{ var }}
-    cleaned = text
-    for k, v in variables.items():
-        cleaned = re.sub(rf"\{{\{{\s*{k}\s*\}}\}}", v, cleaned)
+    # Replace placeholders {{ var }} and {{ var|lower }} (the usual form of the package name);
+    # anything else, such as {{ compiler('c') }} or {{ PYTHON }}, becomes UNRESOLVED
+    def placeholder(m: re.Match[str]) -> str:
+        var, *filters = [p.strip() for p in m.group(1).split("|")]
+        value = variables.get(var)
+        if value is None or any(f not in JINJA_FILTERS for f in filters):
+            return UNRESOLVED
+        for f in filters:
+            value = JINJA_FILTERS[f](value)
+        return value
 
-    # Remove unhandled jinja blocks like {{ compiler('c') }}
-    cleaned = re.sub(r"\{%.*?%\}", "", cleaned)
-    cleaned = re.sub(r"\{\{.*?\}\}", "unresolved", cleaned)
+    cleaned = re.sub(r"\{%.*?%\}", "", text)
+    cleaned = re.sub(r"\{\{(.*?)\}\}", placeholder, cleaned)
 
     return cleaned, variables
 
@@ -54,18 +63,28 @@ def scaffold_from_bioconda(package_name: str, version: str | None = None) -> Rec
         raise ValueError(f"Unexpected Bioconda recipe format for '{package_name}'")
 
     pkg_info = data.get("package", {})
-    name = pkg_info.get("name") or vars_dict.get("name") or package_name
-    resolved_version = str(version or pkg_info.get("version") or vars_dict.get("version") or "1.0.0")
+    # The conda package name is what gets installed; meta.yaml may spell it differently (MitoSAlt)
+    name = package_name.lower()
+    resolved_version = str(version or pkg_info.get("version") or vars_dict.get("version") or "")
+    if not resolved_version or UNRESOLVED in resolved_version:
+        raise ValueError(f"Could not determine the version of '{package_name}' from its Bioconda recipe")
 
     about = data.get("about", {})
-    summary = about.get("summary") or f"{name} bioinformatics tool"
-    homepage = about.get("home") or f"https://bioconda.github.io/recipes/{name}/README.html"
+    summary = str(about.get("summary") or "").strip()
+    if not summary or UNRESOLVED in summary:
+        summary = f"{name} bioinformatics tool"
+    homepage = str(about.get("home") or "")
+    if not homepage or UNRESOLVED in homepage:
+        homepage = f"https://bioconda.github.io/recipes/{name}/README.html"
     license_str = str(about.get("license") or "UNKNOWN")
 
     # Test info
     test_data = data.get("test", {})
     test_commands = test_data.get("commands", [])
-    test_cmd = test_commands[0] if isinstance(test_commands, list) and len(test_commands) > 0 else f"{name} --version"
+    usable = (
+        [str(c) for c in test_commands or [] if UNRESOLVED not in str(c)] if isinstance(test_commands, list) else []
+    )
+    test_cmd = usable[0] if usable else f"{name} --version"
 
     # Check if this is a Python tool or Conda tool
     build_dict = data.get("build", {})

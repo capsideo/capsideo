@@ -1,6 +1,6 @@
 """
 Capsid Robot: Automated upstream monitoring and transformation for Bioconda and BioContainers.
-Scans upstream repositories (Bioconda channel data, Bioconda git commits, BioContainers Quay registries),
+Scans Bioconda's channel data (and BioContainers' Quay registry for the matching image),
 detects new tools and version upgrades, transforms them into hardened Capsid recipes, and lints them.
 """
 
@@ -23,7 +23,6 @@ from capsid.scaffolders.bioconda import scaffold_from_bioconda
 console = Console()
 
 BIOCONDA_CHANNELDATA_URL = "https://conda.anaconda.org/bioconda/channeldata.json"
-BIOCONDA_COMMITS_URL = "https://api.github.com/repos/bioconda/bioconda-recipes/commits"
 QUAY_BIOCONTAINERS_URL = "https://quay.io/api/v1/repository/biocontainers"
 
 
@@ -42,6 +41,7 @@ class ToolCandidate:
     status: str = "PENDING"  # "PENDING", "TRANSFORMED", "FAILED", "SKIPPED"
     error_message: str | None = None
     recipe_path: Path | None = None
+    subdirs: tuple[str, ...] = ()  # Bioconda build platforms (linux-64, linux-aarch64, noarch...)
 
 
 def scan_local_inventory(recipes_dir: Path) -> dict[str, set[str]]:
@@ -87,12 +87,14 @@ def fetch_upstream_candidates(
     recipes_dir: Path = Path("recipes"),
 ) -> list[ToolCandidate]:
     """
-    Scans Bioconda channel data and commits to find tools added or updated in the last N days.
-    Deduplicates against local recipes inventory.
+    Scans Bioconda's channel data for packages added or updated in the last N days that have a Linux
+    build (linux-64 or noarch). Deduplicates against the local recipes inventory.
+
+    The channel data is the only source: package names guessed from bioconda-recipes commit messages
+    were mostly not packages ("python", "onnx", "73070)") and, dated "now", crowded out real ones.
     """
     local_inventory = scan_local_inventory(recipes_dir)
     candidates: list[ToolCandidate] = []
-    seen_names: set[str] = set()
 
     cutoff_timestamp = time.time() - (days * 86400)
     console.print(f"[cyan]🔎 Fetching Bioconda channel data (looking back {days} days)...[/cyan]")
@@ -101,7 +103,9 @@ def fetch_upstream_candidates(
     try:
         with httpx.Client(timeout=20.0, headers={"User-Agent": "capsid-robot/1.0"}) as client:
             resp = client.get(BIOCONDA_CHANNELDATA_URL)
-            if resp.status_code == 200:
+            if resp.status_code != 200:
+                console.print(f"[yellow]Warning: channeldata.json returned HTTP {resp.status_code}[/yellow]")
+            else:
                 data = resp.json()
                 packages = data.get("packages", {})
                 for pkg_name, pkg_info in packages.items():
@@ -114,6 +118,10 @@ def fetch_upstream_candidates(
                     if not specific_tools and ts < cutoff_timestamp:
                         continue
 
+                    subdirs = set(pkg_info.get("subdirs") or [])
+                    if not subdirs & {"linux-64", "noarch"}:
+                        continue  # no Linux build to install in an image
+
                     version = str(pkg_info.get("version", "latest"))
                     local_versions = local_inventory.get(name_lower, set())
 
@@ -124,7 +132,6 @@ def fetch_upstream_candidates(
                     action = "UPGRADE" if local_versions else "NEW_TOOL"
                     curr_ver = max(local_versions) if local_versions else None
 
-                    seen_names.add(name_lower)
                     candidates.append(
                         ToolCandidate(
                             name=name_lower,
@@ -135,42 +142,11 @@ def fetch_upstream_candidates(
                             timestamp=ts,
                             action=action,
                             current_local_version=curr_ver,
+                            subdirs=tuple(sorted(subdirs)),
                         )
                     )
     except Exception as e:  # noqa: BLE001 - best-effort scan of external data; reported, not fatal
         console.print(f"[yellow]Warning: Could not fetch bioconda channeldata.json: {e}[/yellow]")
-
-    # 2. Inspect recent commits from bioconda-recipes for any immediate bleeding-edge updates
-    if not specific_tools or len(candidates) < (limit or 10):
-        try:
-            with httpx.Client(timeout=10.0, headers={"User-Agent": "capsid-robot/1.0"}) as client:
-                c_resp = client.get(f"{BIOCONDA_COMMITS_URL}?per_page=30")
-                if c_resp.status_code == 200:
-                    commits = c_resp.json()
-                    for c in commits:
-                        msg = c.get("commit", {}).get("message", "").splitlines()[0]
-                        # Match patterns like 'Update bwa to 0.7.18', 'Add samtools 1.25', 'Bump fastp from 1.3 to 1.4'
-                        parts = msg.replace("(#", " ").split()
-                        for i, token in enumerate(parts):
-                            if token.lower() in ["update", "add", "bump"] and i + 1 < len(parts):
-                                potential_name = parts[i + 1].strip(",:").lower()
-                                if potential_name and potential_name not in seen_names and len(potential_name) > 1:
-                                    local_versions = local_inventory.get(potential_name, set())
-                                    seen_names.add(potential_name)
-                                    action = "UPGRADE" if local_versions else "NEW_TOOL"
-                                    curr_ver = max(local_versions) if local_versions else None
-                                    candidates.append(
-                                        ToolCandidate(
-                                            name=potential_name,
-                                            version="latest",
-                                            summary=f"Detected from Bioconda commit: {msg}",
-                                            timestamp=time.time(),
-                                            action=action,
-                                            current_local_version=curr_ver,
-                                        )
-                                    )
-        except Exception as e:  # noqa: BLE001 - best-effort scan of external data; reported, not fatal
-            console.print(f"[dim]Commit check skipped: {e}[/dim]")
 
     # Sort candidates by timestamp (most recent first)
     candidates.sort(key=lambda c: c.timestamp, reverse=True)
@@ -198,6 +174,11 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
         ver_param = None if candidate.version == "latest" else candidate.version
         recipe = scaffold_from_bioconda(candidate.name, version=ver_param)
         candidate.version = recipe.version
+        # Build only the architectures Bioconda has a package for (noarch runs on both)
+        if candidate.subdirs and "noarch" not in candidate.subdirs:
+            recipe.platforms = [Platform.LINUX_AMD64] + (
+                [Platform.LINUX_ARM64] if "linux-aarch64" in candidate.subdirs else []
+            )
 
         # Enhance recipe with BioContainers & Robot labels
         recipe.categories = sorted({*recipe.categories, "biocontainers-migrated", "automated-capsid"})
