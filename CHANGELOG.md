@@ -26,6 +26,11 @@ All notable changes to Capsid are documented here. The format follows
 
 ### Changed
 
+- Minimal runtime: with the default bases the runtime stage is `FROM scratch` plus a tree of unpacked
+  Debian packages (a fixed userland of about 30 packages, the owners of the shared libraries the tool
+  links to, and `dependencies.run`), recorded in `/var/lib/dpkg/status.d/` for scanners. apt, dpkg,
+  perl, debconf, util-linux and PAM are no longer in the images. Recipes with `build.base_image` keep
+  the previous runtime.
 - Conda environments are installed at their runtime path (`/opt/pixi/.pixi/envs/default`, linked as
   `/opt/conda-env`) so prefixes and script shebangs are correct. Images published before this change
   must be rebuilt.

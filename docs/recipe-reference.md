@@ -75,8 +75,9 @@ Each version lives in its own directory, so old versions stay buildable when new
 | `rust-cargo` | A Rust crate source archive with `cargo install --locked` | `rust:<version>-slim-bookworm` | Command-line tools written in Rust |
 | `binary` | Prebuilt executables, one archive per architecture | `debian:bookworm-slim` | Tools distributed as release binaries |
 
-Every builder image is pinned by digest. The runtime image is `debian:bookworm-slim` (or the matching
-`python:<version>-slim-bookworm` for `uv-pypi`), also pinned by digest. See
+Every builder image is pinned by digest. The runtime is assembled from Debian bookworm packages on an
+empty base (the Python interpreter of the matching `python:<version>-slim-bookworm` is added for
+`uv-pypi`): only a minimal userland, the libraries the tool links to and `dependencies.run`. See
 [Image design](image-design.md).
 
 Prefer `pixi-conda` when the tool is on Bioconda or conda-forge: the package is already built and

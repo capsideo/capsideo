@@ -66,10 +66,10 @@ and runtime stage that uses Capsid's default images rewrites the apt sources to 
 [snapshot.debian.org](https://snapshot.debian.org) timestamp:
 
 ```
-URIs: http://snapshot.debian.org/archive/debian/20261115T000000Z
+URIs: http://snapshot.debian.org/archive/debian/20261213T000000Z
 Suites: bookworm bookworm-updates
 ...
-URIs: http://snapshot.debian.org/archive/debian-security/20261115T000000Z
+URIs: http://snapshot.debian.org/archive/debian-security/20261213T000000Z
 Suites: bookworm-security
 ```
 

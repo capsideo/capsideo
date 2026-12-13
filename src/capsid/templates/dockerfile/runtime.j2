@@ -1,3 +1,12 @@
+{% if minimal %}
+{{ rootfs }}
+
+# ---- Runtime: minimal Debian userland, non-root, tini as PID 1, HPC & workflow-engine ready ----
+FROM scratch AS runtime
+COPY --from=rootfs /rootfs /
+
+ARG SOURCE_DATE_EPOCH={{ source_date_epoch }}
+{% else %}
 # ---- Runtime: hardened, non-root, tini as PID 1, HPC & workflow-engine ready ----
 FROM {{ runtime_base }} AS runtime
 
@@ -19,6 +28,7 @@ RUN groupadd -r -g 1000 bio && \
     useradd -r -u 1000 -g bio -m -d /home/bio -s /bin/bash bio && \
     mkdir -p /scratch /data /work /lustre /shared /tmp /home/bio && \
     chmod 1777 /tmp /scratch /data /work /lustre /shared
+{% endif %}
 
 # PATH for login shells (profile.d) and PAM sessions (/etc/environment is not expanded);
 # single quotes are intended: ${PATH:-} must be expanded at login, not at build time

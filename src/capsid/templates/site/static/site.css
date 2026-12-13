@@ -149,6 +149,9 @@ table.per-tool th[scope="rowgroup"] { vertical-align: top; }
 table.per-tool th .desc { display: block; font-weight: 400; color: var(--muted); font-size: 0.8rem; }
 table.summary th, table.summary td { white-space: nowrap; }
 table.summary td.small { white-space: normal; }
+th.group { text-align: center; font-weight: 400; font-size: 0.8rem; color: var(--muted); border-bottom: 1px solid var(--rule); }
+tr.sub > * { border-top: 0 !important; padding-top: 0; }
+table.bases .desc { display: block; color: var(--muted); font-size: 0.8rem; }
 .fix { color: var(--muted); font-size: 0.85em; }
 .flag { color: var(--accent); font-size: 0.8em; }
 sup { font-size: 0.7em; line-height: 0; color: var(--accent); }
@@ -351,7 +354,7 @@ blockquote.quote code { font-style: normal; }
   table.tools td { border: 0; padding: 0.1rem 0; }
   table.tools td:not(.name) { display: inline-block; width: auto; margin-right: 0.9rem; font-size: 0.8rem; color: var(--ink-2); }
   table.tools td.num::after { content: " pkgs"; }
-  .closure-table, table.summary, table.per-tool, table.sources { display: block; overflow-x: auto; }
+  .closure-table, table.summary, table.per-tool, table.sources, table.bases { display: block; overflow-x: auto; }
   dl.facts { grid-template-columns: 1fr; }
   table.refbox th { display: block; padding-bottom: 0; }
   table.refbox td { display: block; border-top: 0; }

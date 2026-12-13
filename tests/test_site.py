@@ -192,6 +192,7 @@ def test_comparison_page_from_results(tmp_path):
                 "platform": "linux/amd64",
                 "scanner": {"image": "aquasec/trivy:0.75.0", "version": {"Version": "0.75.0"}},
                 "sources": {"capsid": "Capsid", "other": "Other"},
+                "bases": [{**img, "ref": "debian:bookworm-slim", "used_by": ["capsid"], "note": "runtime base"}],
                 "results": [
                     {"tool": "demo", "version": "1.0", "images": {"capsid": img, "other": other}},
                     {
@@ -209,4 +210,5 @@ def test_comparison_page_from_results(tmp_path):
     assert "measured on 2026-01-02" in html
     assert "not measured: gone" in html
     assert '<th scope="row">Capsid</th><td class="num">2</td>' in html
+    assert "debian:bookworm-slim" in html
     assert '<th scope="row">Other</th><td class="num">1</td>' in html

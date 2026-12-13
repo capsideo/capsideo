@@ -94,14 +94,20 @@ def test_apt_snapshot_default_and_overrides():
     df = generate_dockerfile(_pixi())
     assert f"snapshot.debian.org/archive/debian/{DEFAULT_APT_SNAPSHOT}" in df
     assert "Check-Valid-Until: no" in df
-    assert "/var/log/dpkg.log" in df  # timestamped logs removed for bit-for-bit layers
+    # default base: minimal runtime assembled from unpacked packages, no dpkg run in the final image
+    assert "FROM scratch AS runtime" in df
+    assert "/var/lib/dpkg/status.d/" in df
 
     assert "snapshot.debian.org/archive/debian/20250101T000000Z" in generate_dockerfile(
         _pixi(apt_snapshot="20250101T000000Z")
     )
     assert "snapshot.debian.org" not in generate_dockerfile(_pixi(apt_snapshot="latest"))
     # custom base images may not be Debian bookworm: leave their apt sources alone
-    assert "snapshot.debian.org" not in generate_dockerfile(_pixi(base_image="ubuntu:24.04@sha256:" + "b" * 64))
+    custom = generate_dockerfile(_pixi(base_image="ubuntu:24.04@sha256:" + "b" * 64))
+    assert "snapshot.debian.org" not in custom
+    # custom bases keep the whole base image, installed with apt
+    assert "FROM scratch" not in custom
+    assert "/var/log/dpkg.log" in custom  # timestamped logs removed for bit-for-bit layers
 
 
 def test_apt_snapshot_validation():

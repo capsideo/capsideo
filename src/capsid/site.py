@@ -402,6 +402,7 @@ def _env() -> Environment:
     env.filters["bytes"] = human_bytes
     env.filters["short"] = lambda d: (d or "").removeprefix("sha256:")[:12]
     env.filters["arch"] = lambda p: p.split("/")[-1]
+    env.filters["num"] = lambda v: "—" if v is None else (f"{v:.0f}" if float(v).is_integer() else f"{v:.1f}")
     env.globals.update(
         REGISTRY=REGISTRY,
         HUB_URL=HUB_URL,
@@ -431,6 +432,14 @@ def _median(values: list[float]) -> float | None:
     return v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
 
 
+SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM")
+
+
+def _fixable_total(img: dict[str, Any]) -> int:
+    fx = img.get("vulnerabilities_fixable") or {}
+    return sum(fx.get(s, 0) for s in SEVERITIES)
+
+
 def load_comparison(hub: Path) -> dict[str, Any] | None:
     """Read benchmarks/results.json (written by scripts/compare_images.py) and add per-source aggregates."""
     path = hub / "benchmarks" / "results.json"
@@ -447,11 +456,8 @@ def load_comparison(hub: Path) -> dict[str, Any] | None:
             i.setdefault("os_package_db", i.get("packages_os", 0) > 0)
             i.setdefault("vulnerabilities_fixable", {})
         assessed = [i for i in ok if i["os_package_db"]]
-        sev = {s: sum(i["vulnerabilities"].get(s, 0) for i in assessed) for s in ("CRITICAL", "HIGH", "MEDIUM", "LOW")}
-        fix = {
-            s: sum(i["vulnerabilities_fixable"].get(s, 0) for i in assessed)
-            for s in ("CRITICAL", "HIGH", "MEDIUM", "LOW")
-        }
+        sev = {s: _median([i["vulnerabilities"].get(s, 0) for i in assessed]) for s in SEVERITIES}
+        fix = {s: _median([i["vulnerabilities_fixable"].get(s, 0) for i in assessed]) for s in SEVERITIES}
         summary.append(
             {
                 "source": src,
@@ -467,13 +473,16 @@ def load_comparison(hub: Path) -> dict[str, Any] | None:
                 "vulns": sev,
                 "fixable": fix,
                 "assessed": len(assessed),
-                "vulns_median_ch": _median(
-                    [i["vulnerabilities"].get("CRITICAL", 0) + i["vulnerabilities"].get("HIGH", 0) for i in assessed]
-                ),
+                "fixable_median": _median([_fixable_total(i) for i in assessed]),
                 "os": sorted({i["os"] for i in ok}),
                 "eosl": sum(1 for i in ok if i.get("os_eosl")),
             }
         )
+    for b in data.setdefault("bases", []):
+        if "error" not in b:
+            b.setdefault("vulnerabilities_fixable", {})
+            b["fixable_total"] = _fixable_total(b)
+            b["used_by_labels"] = [data["sources"].get(k, k) for k in b.get("used_by", [])]
     data["summary"] = summary
     data["source_keys"] = sources
     return data

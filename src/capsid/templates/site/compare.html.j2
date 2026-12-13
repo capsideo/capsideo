@@ -52,7 +52,7 @@
           <td>From a reviewed recipe and a committed lockfile, in public CI: built per architecture, tested, signed with
             Cosign, attested (SPDX SBOM, SLSA provenance), then pulled and tested again on native amd64 and arm64.
             <a href="{{ root }}method/index.html">Method</a></td>
-          <td><code>debian:bookworm-slim</code> by digest, apt by snapshot</td><td>{{ inventory.tools }} tools (this hub)</td></tr>
+          <td>empty base plus only the Debian bookworm packages the tool needs, from a dated snapshot</td><td>{{ inventory.tools }} tools (this hub)</td></tr>
       </tbody>
     </table>
     <p>BioContainers and Seqera Containers are generated from package metadata and therefore cover almost everything
@@ -135,39 +135,72 @@
       fixed set of published images to measure.</p>
 
     <table class="booktabs summary">
-      <caption><span class="figno">Table 4.</span> Summary per source. Sizes and package counts are medians over the
-        images measured. Vulnerabilities are totals of distinct (vulnerability, package) pairs over the images Trivy
-        could assess (those with an operating-system package database); the figure after the slash is how many of them
-        had a fix available on the measurement date.</caption>
+      <caption><span class="figno">Table 4.</span> Summary per source, as medians per image so that sources with
+        different numbers of images can be compared. Vulnerabilities count only the images Trivy could assess (those
+        with an operating-system package database).</caption>
       <thead>
-        <tr><th>Source</th><th class="num">Images</th><th class="num">Compressed</th><th class="num">On disk</th>
-          <th class="num">Packages</th><th class="num">arm64</th><th class="num">Non-root</th><th class="num">Signed</th>
-          <th class="num">Assessable</th><th class="num">Critical</th><th class="num">High</th><th class="num">Medium</th><th>Base OS</th></tr>
+        <tr><th rowspan="2">Source</th><th rowspan="2" class="num">Images</th>
+          <th colspan="3" class="group">Median per image</th>
+          <th colspan="3" class="group">Images with</th>
+          <th colspan="4" class="group">Known vulnerabilities, median per assessable image</th></tr>
+        <tr><th class="num">Compressed</th><th class="num">On disk</th><th class="num">Packages</th>
+          <th class="num">arm64</th><th class="num">non-root user</th><th class="num">signature</th>
+          <th class="num">Assessable images</th><th class="num">Critical</th><th class="num">High</th><th class="num">Medium</th></tr>
       </thead>
       <tbody>
       {% for s in comparison.summary %}
         <tr{% if s.source == "capsid" %} class="ours"{% endif %}>
           <th scope="row">{{ s.label }}</th><td class="num">{{ s.n }}</td>
           <td class="num">{{ s.compressed | bytes }}</td><td class="num">{{ s.uncompressed | bytes }}</td>
-          <td class="num">{{ s.packages | int }}</td>
+          <td class="num">{{ s.packages | num }}</td>
           <td class="num">{{ pct(s.arm64, s.n) }}</td><td class="num">{{ pct(s.nonroot, s.n) }}</td><td class="num">{{ pct(s.signed, s.n) }}</td>
           <td class="num">{{ pct(s.assessed, s.n) }}</td>
           {% if s.assessed %}
-          <td class="num">{{ s.vulns.CRITICAL }}<span class="fix">/{{ s.fixable.CRITICAL }}</span></td>
-          <td class="num">{{ s.vulns.HIGH }}<span class="fix">/{{ s.fixable.HIGH }}</span></td>
-          <td class="num">{{ s.vulns.MEDIUM }}<span class="fix">/{{ s.fixable.MEDIUM }}</span></td>
+          <td class="num">{{ s.vulns.CRITICAL | num }}</td><td class="num">{{ s.vulns.HIGH | num }}</td><td class="num">{{ s.vulns.MEDIUM | num }}</td>
           {% else %}<td class="num muted" colspan="3">not assessable</td>{% endif %}
-          <td class="small">{{ s.os | join("; ") }}{% if s.eosl %} <span class="flag">end of life: {{ s.eosl }}</span>{% endif %}</td>
+        </tr>
+        {% if s.assessed %}
+        <tr class="sub{% if s.source == 'capsid' %} ours{% endif %}">
+          <td></td><td colspan="8" class="small muted">of which with a fix available (median per image)</td>
+          <td class="num small">{{ s.fixable.CRITICAL | num }}</td><td class="num small">{{ s.fixable.HIGH | num }}</td><td class="num small">{{ s.fixable.MEDIUM | num }}</td>
+        </tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="small">How to read it: <em>Critical</em>, <em>High</em> and <em>Medium</em> are severity ratings of known
+      vulnerabilities (CVEs). The second line of each source counts those for which an updated package already existed
+      on the measurement date, the ones that rebuilding the image would remove. <em>Assessable images</em> are those in
+      which the scanner found an operating-system package list to check.</p>
+
+    {% if comparison.bases %}
+    <table class="booktabs bases">
+      <caption><span class="figno">Table 5.</span> The base images alone, measured the same way. Most findings in an
+        image are inherited from its base: compare each row with the sources that use it in Table 4. Capsid images do not
+        contain this base whole, only the Debian packages each tool needs from the same release.</caption>
+      <thead><tr><th>Base image</th><th>Used by</th><th class="num">Packages</th><th class="num">Critical</th>
+        <th class="num">High</th><th class="num">Medium</th><th class="num">With a fix available</th></tr></thead>
+      <tbody>
+      {% for b in comparison.bases %}
+        <tr>
+          <th scope="row" class="mono">{{ b.ref }}</th>
+          {% if b.error is defined %}<td colspan="6" class="muted small">not measured: {{ b.error }}</td>{% else %}
+          <td class="small">{{ b.used_by_labels | join(", ") }}{% if b.note %}<span class="desc">{{ b.note }}</span>{% endif %}</td>
+          <td class="num">{{ b.packages }}</td>
+          <td class="num">{{ b.vulnerabilities.CRITICAL }}</td><td class="num">{{ b.vulnerabilities.HIGH }}</td>
+          <td class="num">{{ b.vulnerabilities.MEDIUM }}</td><td class="num">{{ b.fixable_total }}</td>{% endif %}
         </tr>
       {% endfor %}
       </tbody>
     </table>
+    {% endif %}
 
     <table class="booktabs per-tool">
-      <caption><span class="figno">Table 5.</span> Per image. Size compressed / on disk; vulnerabilities as
-        critical · high · medium, with the number that had a fix available in brackets; ✓ present, — absent.</caption>
-      <thead><tr><th>Tool</th><th>Source</th><th class="num">Size</th><th>Arch.</th><th>User</th><th>Signed</th>
-        <th class="num">Pkgs</th><th class="num">C · H · M</th><th>Base OS</th></tr></thead>
+      <caption><span class="figno">Table 6.</span> Per image. Size is compressed / on disk. Vulnerabilities are given
+        as critical · high · medium, followed by how many of them had a fix available; ✓ present, — absent.</caption>
+      <thead><tr><th>Tool</th><th>Source</th><th class="num">Size</th><th>Architectures</th><th>Default user</th><th>Signed</th>
+        <th class="num">Packages</th><th class="num">Vulnerabilities<br><span class="small">critical · high · medium</span></th>
+        <th class="num">With a fix</th><th>Base OS</th></tr></thead>
       <tbody>
       {% for r in comparison.results %}
         {% for key in comparison.source_keys if key in r.images %}
@@ -176,16 +209,18 @@
           {% if loop.first %}<th scope="rowgroup" rowspan="{{ r.images | length }}" class="mono">{{ r.tool }}<span class="desc">{{ r.version }}</span></th>{% endif %}
           <td>{{ src_label[key] }}</td>
           {% if i.error is defined %}
-          <td colspan="7" class="muted small">not measured: {{ i.error }}</td>
+          <td colspan="8" class="muted small">not measured: {{ i.error }}</td>
           {% else %}
+          {% set fx = i.vulnerabilities_fixable %}
           <td class="num small">{{ i.compressed_bytes | bytes }} / {{ i.uncompressed_bytes | bytes }}</td>
           <td class="mono small">{{ i.platforms | map("arch") | join(" ") }}</td>
           <td class="mono small">{{ i.user }}</td>
           <td>{{ "✓" if i.cosign_signature else "—" }}</td>
           <td class="num">{{ i.packages }}</td>
-          {% set fx = i.vulnerabilities_fixable %}
-          <td class="num mono small">{% if i.os_package_db %}{{ i.vulnerabilities.CRITICAL }} · {{ i.vulnerabilities.HIGH }} · {{ i.vulnerabilities.MEDIUM }}
-            <span class="fix">({{ fx.get("CRITICAL", 0) + fx.get("HIGH", 0) + fx.get("MEDIUM", 0) }})</span>{% else %}<span class="muted">not assessable</span>{% endif %}</td>
+          {% if i.os_package_db %}
+          <td class="num mono small">{{ i.vulnerabilities.CRITICAL }} · {{ i.vulnerabilities.HIGH }} · {{ i.vulnerabilities.MEDIUM }}</td>
+          <td class="num mono small">{{ fx.get("CRITICAL", 0) + fx.get("HIGH", 0) + fx.get("MEDIUM", 0) }}</td>
+          {% else %}<td class="muted small" colspan="2">not assessable</td>{% endif %}
           <td class="small">{{ i.os }}{% if not i.os_package_db %} <span class="muted">(no package database)</span>{% endif %}</td>
           {% endif %}
         </tr>
@@ -193,15 +228,16 @@
       {% endfor %}
       </tbody>
     </table>
+
     <h3>Findings</h3>
     <ul class="plain findings">
     {% for s in comparison.summary %}
       <li><strong>{{ s.label }}.</strong> Median {{ s.compressed | bytes }} compressed ({{ s.uncompressed | bytes }} on disk);
         arm64 under the same reference in {{ s.arm64 }} of {{ s.n }} images; non-root default user in {{ s.nonroot }};
         Cosign signature in {{ s.signed }}.
-        {% if s.assessed %}Across the {{ s.assessed }} assessable image{{ "" if s.assessed == 1 else "s" }},
-        {{ s.vulns.CRITICAL + s.vulns.HIGH }} critical or high findings, of which {{ s.fixable.CRITICAL + s.fixable.HIGH }}
-        had a fix available.{% else %}No image could be assessed for system vulnerabilities.{% endif %}</li>
+        {% if s.assessed %}In the {{ s.assessed }} assessable image{{ "" if s.assessed == 1 else "s" }}, a median of
+        {{ (s.vulns.CRITICAL + s.vulns.HIGH) | num }} critical or high findings per image, and {{ s.fixable_median | num }}
+        findings of any listed severity with a fix available.{% else %}No image could be assessed for system vulnerabilities.{% endif %}</li>
     {% endfor %}
     </ul>
   {% else %}
@@ -223,14 +259,22 @@
         images, for example, every package of the lockfile) but reported no vulnerability for any Conda package in any
         source. The findings concern the base system, Python packages and statically linked Go binaries, not the compiled
         bioinformatics tools.</li>
+      <li><strong>One flaw, one count.</strong> Vulnerabilities are counted as distinct CVE identifiers. Scanners list
+        a flaw once per affected package, and one source package often yields several binary packages (util-linux
+        yields eight in the Debian base), which multiplies the same flaw.</li>
       <li><strong>Known is not fixable.</strong> Debian and Ubuntu record many vulnerabilities as <em>affected</em>,
         <em>fix deferred</em> or <em>will not fix</em>; no updated package exists for them. The number with a fix available
-        is what rebuilding an image can remove. Counts also depend on the distribution's own severity ratings, which differ
-        between Debian and Ubuntu for the same flaw, and change daily with the database date above. They measure exposure,
+        is what rebuilding an image can remove. Counts also differ between distributions for reasons unrelated to the image
+        maintainer: each distribution records which of its releases a flaw affects, and the severity shown comes from
+        different raters (for Ubuntu packages, Ubuntu's own priority; for many Debian findings, the generic NVD rating).
+        On the measurement date, for example, CVE-2026-9538 in Perl was rated high in the Debian base and medium in the
+        Ubuntu one. Compare the bases in Table 5. Counts also change daily with the database date above. They measure exposure,
         not exploitability.</li>
-      <li><strong>Size has a cause.</strong> Capsid's runtime is a Debian slim base with <code>bash</code>, <code>tini</code>
-        and CA certificates added, chosen so that images behave like a normal Linux system under Nextflow, Snakemake and
-        Apptainer. A BusyBox base is smaller; an Ubuntu base with build tools left in place is larger.</li>
+      <li><strong>Size has a cause.</strong> Capsid's runtime keeps a small Debian userland (<code>bash</code>, coreutils,
+        text tools, <code>tini</code>, CA certificates) so that images behave like a normal Linux system under Nextflow,
+        Snakemake and Apptainer, and adds only the packages whose libraries the tool links to. There is no
+        <code>apt</code>, <code>dpkg</code> or Perl. A BusyBox base is smaller; an Ubuntu base with build tools left in
+        place is larger.</li>
       <li><strong>"Signed" means a Cosign signature in the same repository</strong> (<code>sha256-&lt;digest&gt;.sig</code>).
         Other signing schemes would not be detected; none is described in the documentation of the other sources<sup>[1–6]</sup>.</li>
       <li><strong>"Non-root"</strong> is the image's default user. Every image can be run as another user with

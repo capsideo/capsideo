@@ -31,7 +31,9 @@ autotools/make/ debian:bookworm-slim ────────────┤  do
 cmake/binary                                     │
 rust-cargo      rust:1.X-slim-bookworm ──────────┤  cargo install --locked
                                                  ▼
-                            runtime: debian:bookworm-slim (or python:3.X-slim-bookworm)
+                            rootfs: Debian packages unpacked into an empty tree
+                                                 ▼
+                            runtime: FROM scratch + rootfs + tool tree
 ```
 
 The first line of every Dockerfile pins the BuildKit frontend by digest
@@ -42,17 +44,36 @@ A stack has one pixi builder and/or one uv builder that install all components t
 
 ## Runtime base
 
-| Build type | Runtime image |
+The runtime does not inherit a whole base image. A `rootfs` stage, started from the pinned base below
+with apt pointed at a fixed `snapshot.debian.org` timestamp (see
+[Reproducibility](reproducibility.md#debian-packages)), unpacks Debian packages into an empty tree,
+and the runtime stage is `FROM scratch` plus that tree. The tree holds:
+
+- a fixed minimal userland: `bash`, `dash`, coreutils, `grep`, `sed`, `mawk`, `findutils`,
+  `diffutils`, `tar`, `gzip`, `hostname`, `tini`, CA certificates, time zone data and the C/C++
+  runtime libraries;
+- the packages that own the shared libraries the tool links to, found with `ldd` on every
+  executable and library of the tool tree, with their dependency closure;
+- the recipe's `dependencies.run`, with their dependency closure.
+
+apt, dpkg, perl, debconf, util-linux, login/PAM and systemd libraries are not included. Packages are
+unpacked without running their maintainer scripts; the build does what those scripts would do for the
+fixed set (`sh`, `awk` and `which` links, the CA bundle, `/etc/profile`, `/etc/nsswitch.conf`, the
+linker cache) and warns when a package from `dependencies.run` has a `postinst` script, so that
+alternatives or caches it would create can be checked in the recipe's test. Each package is recorded
+in `/var/lib/dpkg/status.d/<package>`, the layout distroless images use, so SBOM generators and
+vulnerability scanners still see every installed package and version. Package documentation is
+removed except the `copyright` files.
+
+| Build type | Base of the rootfs stage |
 | :--- | :--- |
-| `uv-pypi` | `python:<python_version>-slim-bookworm` (the same image as its builder, so the virtual environment's interpreter exists in both) |
+| `uv-pypi` | `python:<python_version>-slim-bookworm`; its `/usr/local` (the interpreter of the virtual environment) is copied into the runtime |
 | all others | `debian:bookworm-slim` |
-| any, with `build.base_image` | the given image |
+| any, with `build.base_image` | the given image, used whole as the runtime (it may not be Debian): `tini`, `ca-certificates`, `bash` and `dependencies.run` are installed with apt |
 
-Both are pinned by digest. apt in the builder and runtime stages is pointed at a fixed
-`snapshot.debian.org` timestamp; see [Reproducibility](reproducibility.md#debian-packages).
-
-The runtime installs only `tini`, `ca-certificates`, `bash` and the recipe's `dependencies.run`, with
-`--no-install-recommends`, and then deletes the apt lists, logs and caches.
+Both default bases are pinned by digest. Libraries that `ldd` cannot find are reported as a build
+warning; often they belong to optional plugins (for example Tk for Python's `tkinter`). If the tool
+needs them, add the Debian packages to `dependencies.run`.
 
 ## Filesystem layout
 
@@ -175,9 +196,8 @@ Uncompressed sizes reported by `docker image inspect` (linux/amd64):
 | samtools 1.25 | `pixi-conda` | 291 MB |
 | bcftools 1.25 | `pixi-conda` | 457 MB (Perl, GSL and plotting dependencies) |
 
-Most of the size is the tool's own dependency tree; the rest is the runtime base
-(`debian:bookworm-slim` or `python:<version>-slim-bookworm`) with `tini`, `bash` and
-`ca-certificates`. Registries store layers compressed, so downloads are considerably smaller.
+Most of the size is the tool's own dependency tree; the rest is the minimal Debian userland (about
+30 packages) and, for `uv-pypi`, the Python interpreter. Registries store layers compressed, so downloads are considerably smaller.
 
 To reduce an image:
 

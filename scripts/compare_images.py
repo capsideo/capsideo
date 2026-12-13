@@ -7,14 +7,17 @@ For each image reference the script records, for linux/amd64:
   - compressed size (sum of layer blobs in the manifest) and uncompressed size (`docker image inspect`)
   - the default user and the base operating system
   - whether a Cosign signature (`sha256-<digest>.sig`) or attestation (`.att`) exists in the same repository
-  - the packages Trivy recognises (by ecosystem) and the vulnerabilities it reports, by severity, with the
-    subset that has a fix available, and whether an operating-system package database was present
+  - the packages Trivy recognises (by ecosystem) and the distinct vulnerabilities (CVE identifiers) it reports,
+    by severity, with the subset that has a fix available, and whether an operating-system package database
+    was present
 
 Usage:
   python3 scripts/compare_images.py benchmark.yaml --out results.json
 
 benchmark.yaml lists the comparisons:
   sources: {capsid: "...", biocontainers: "...", staphb: "..."}   # human-readable source names
+  bases:                                                         # optional: base images measured alone
+    - {ref: "debian:bookworm-slim", used_by: [capsid], note: "..."}
   tools:
     - tool: samtools
       version: "1.25"
@@ -109,7 +112,11 @@ def trivy(ref: str, cache: Path) -> dict[str, Any]:
 def summarise_trivy(report: dict[str, Any]) -> dict[str, Any]:
     pkgs: set[tuple[str, str, str]] = set()
     pkg_types: Counter[str] = Counter()
+    # One entry per CVE: the same flaw reported in several binary packages built from one source
+    # (libblkid1, libmount1, mount... from util-linux) is counted once, with its highest severity.
     vulns: dict[str, tuple[str, bool, str]] = {}
+    pairs = 0
+    rank = {s: i for i, s in enumerate(SEVERITIES)}
     for res in report.get("Results") or []:
         rtype = res.get("Type", "")
         for p in res.get("Packages") or []:
@@ -118,8 +125,14 @@ def summarise_trivy(report: dict[str, Any]) -> dict[str, Any]:
                 pkgs.add(key)
                 pkg_types[rtype] += 1
         for v in res.get("Vulnerabilities") or []:
+            pairs += 1
+            sev_v = v.get("Severity", "UNKNOWN")
             fixable = v.get("Status") == "fixed" or bool(v.get("FixedVersion"))
-            vulns[v["VulnerabilityID"] + "|" + v.get("PkgName", "")] = (v.get("Severity", "UNKNOWN"), fixable, rtype)
+            prev = vulns.get(v["VulnerabilityID"])
+            if prev is None or rank.get(sev_v, 9) < rank.get(prev[0], 9):
+                vulns[v["VulnerabilityID"]] = (sev_v, fixable or bool(prev and prev[1]), rtype)
+            elif fixable:
+                vulns[v["VulnerabilityID"]] = (prev[0], True, prev[2])
     sev = Counter(s for s, _, _ in vulns.values())
     sev_fix = Counter(s for s, f, _ in vulns.values() if f)
     os_meta = (report.get("Metadata") or {}).get("OS") or {}
@@ -132,6 +145,7 @@ def summarise_trivy(report: dict[str, Any]) -> dict[str, Any]:
         "packages_by_type": dict(sorted(pkg_types.items())),
         "vulnerabilities": {s: sev.get(s, 0) for s in SEVERITIES},
         "vulnerabilities_fixable": {s: sev_fix.get(s, 0) for s in SEVERITIES},
+        "vulnerability_package_pairs": pairs,
         "vulnerabilities_by_type": dict(sorted(Counter(t for _, _, t in vulns.values()).items())),
     }
 
@@ -190,6 +204,15 @@ def main() -> int:
                 row["images"][source] = {"ref": ref, "error": str(e).strip()[:300]}
         results.append(row)
 
+    bases = []
+    for base in spec.get("bases") or []:
+        print(f"· base {base['ref']}", file=sys.stderr, flush=True)
+        try:
+            measured = measure(base["ref"], args.cache.resolve(), args.keep)
+        except (RuntimeError, subprocess.CalledProcessError, json.JSONDecodeError) as e:
+            measured = {"ref": base["ref"], "error": str(e).strip()[:300]}
+        bases.append({**measured, "used_by": base.get("used_by", []), "note": base.get("note", "")})
+
     trivy_version = run(
         [
             "docker",
@@ -209,6 +232,7 @@ def main() -> int:
         "scanner": {"image": TRIVY_IMAGE, "version": json.loads(trivy_version) if trivy_version.strip() else None},
         "sources": spec.get("sources", {}),
         "results": results,
+        "bases": bases,
     }
     args.out.write_text(json.dumps(out, indent=2) + "\n")
     print(f"wrote {args.out}", file=sys.stderr)

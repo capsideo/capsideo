@@ -67,22 +67,28 @@ EOF_PIXI_LOCK
 
 RUN pixi install --locked
 
-# ---- Runtime: hardened, non-root, tini as PID 1, HPC & workflow-engine ready ----
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS runtime
+# ---- Runtime filesystem: only the Debian packages the image needs ----
+# Starts from the pinned runtime base and the apt snapshot, but the runtime stage keeps only:
+#   - a fixed minimal set (shell, coreutils, text tools, tini, CA certificates, C runtime), and
+#   - the packages that provide shared libraries the tool actually links to (found with ldd), plus
+#     the recipe's declared runtime dependencies, each with its dependency closure.
+# Packages are unpacked without maintainer scripts and recorded in /var/lib/dpkg/status.d/, so
+# SBOM generators and vulnerability scanners still see every installed package and version.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS rootfs
 
 ARG SOURCE_DATE_EPOCH=1700000000
 
-# Freeze apt to snapshot.debian.org/20261115T000000Z for reproducible system packages
+# Freeze apt to snapshot.debian.org/20261213T000000Z for reproducible system packages
 RUN printf '%s\n' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian/20261115T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian/20261213T000000Z' \
         'Suites: bookworm bookworm-updates' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
         'Check-Valid-Until: no' \
         '' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian-security/20261115T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian-security/20261213T000000Z' \
         'Suites: bookworm-security' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -90,18 +96,123 @@ RUN printf '%s\n' \
         > /etc/apt/sources.list.d/debian.sources \
     && rm -f /etc/apt/sources.list \
     && echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-capsid-retries
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        tini \
-        ca-certificates \
-        bash \
-    && rm -rf /var/lib/apt/lists/* /var/log/apt/* /var/log/dpkg.log \
-        /var/cache/ldconfig/aux-cache /var/cache/debconf/*-old /var/lib/dpkg/*-old
 
-# Non-privileged user, universal HPC mount points, sticky scratch permissions
-RUN groupadd -r -g 1000 bio && \
-    useradd -r -u 1000 -g bio -m -d /home/bio -s /bin/bash bio && \
-    mkdir -p /scratch /data /work /lustre /shared /tmp /home/bio && \
-    chmod 1777 /tmp /scratch /data /work /lustre /shared
+# The tool trees, so their library needs can be measured here
+COPY --from=pixi_builder /opt/pixi/.pixi/envs/default /opt/pixi/.pixi/envs/default
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN <<'EOF_ROOTFS'
+set -euo pipefail
+base=(base-files netbase tzdata ca-certificates libc6 libc-bin libgcc-s1 gcc-12-base libstdc++6 libcrypt1 bash libtinfo6 dash tini coreutils libacl1 libattr1 libselinux1 libpcre2-8-0 libgmp10 debianutils diffutils findutils grep sed mawk tar gzip hostname)
+declared=()
+scan=(/opt/pixi/.pixi/envs/default)
+keep=()
+
+apt-get update
+mkdir -p /debs/base /debs/extra/partial /rootfs/usr/bin /rootfs/usr/lib /rootfs/usr/sbin /rootfs/var/lib/dpkg/status.d
+ln -s usr/bin /rootfs/bin && ln -s usr/lib /rootfs/lib && ln -s usr/sbin /rootfs/sbin
+if [ "$(dpkg --print-architecture)" = amd64 ]; then mkdir -p /rootfs/usr/lib64 && ln -s usr/lib64 /rootfs/lib64; fi
+
+# 1. Fixed minimal set, without dependency resolution (ca-certificates would pull debconf and perl)
+(cd /debs/base && apt-get download "${base[@]}")
+
+# 2. Packages owning the shared libraries the tool trees link to
+missing=$(find "${scan[@]}" -type f \( -perm -u+x -o -name '*.so*' \) -print0 \
+          | xargs -0 -r ldd 2>/dev/null | awk '/=> not found/ {print $1}' | sort -u || true)
+if [ -n "$missing" ]; then
+  # Often optional plugins (graphics, GUI); the base image did not provide them either
+  echo "capsid: warning: shared libraries not found: $(echo $missing)" >&2
+  echo "capsid: if the tool needs them, add the Debian packages to build.dependencies.run" >&2
+fi
+libs=$(find "${scan[@]}" -type f \( -perm -u+x -o -name '*.so*' \) -print0 \
+       | xargs -0 -r ldd 2>/dev/null | awk '$2 == "=>" && $3 ~ /^\// {print $3}' | sort -u || true)
+owners=()
+for lib in $libs; do
+  case "$lib" in /opt/*|/usr/local/*|/home/*) continue ;; esac
+  real=$(readlink -f "$lib")
+  for p in "$lib" "${lib#/usr}" "/usr$lib" "$real" "${real#/usr}" "/usr$real"; do
+    if o=$(dpkg -S "$p" 2>/dev/null); then owners+=("${o%%:*}"); break; fi
+  done
+done
+
+# 3. Dependency closure of those and the declared packages; the fixed set counts as installed
+extra=$(printf '%s\n' "${owners[@]}" "${declared[@]}" | sort -u | grep -vxF -f <(printf '%s\n' "${base[@]}") || true)
+if [ -n "$extra" ]; then
+  : > /tmp/status
+  for d in /debs/base/*.deb; do dpkg-deb -f "$d"; echo "Status: install ok installed"; echo; done >> /tmp/status
+  # Dependencies of the fixed set left out on purpose (dpkg, debconf, openssl) are recorded as
+  # installed stubs; otherwise apt sees a broken system and resolves nothing. Packages the recipe
+  # declares are never stubbed.
+  provided=$(for d in /debs/base/*.deb; do dpkg-deb -f "$d" Package; dpkg-deb -f "$d" Provides; done \
+             | tr ',' '\n' | sed -E 's/\(.*\)//; s/[[:space:]]//g' | grep -v '^$' | sort -u)
+  stubs=$(for d in /debs/base/*.deb; do dpkg-deb -f "$d" Pre-Depends; dpkg-deb -f "$d" Depends; done \
+          | tr ',' '\n' | sed -E 's/\|.*//; s/\(.*\)//; s/:any//; s/[[:space:]]//g' | grep -v '^$' | sort -u \
+          | grep -vxF -f <(printf '%s\n' $provided "${declared[@]}") || true)
+  for s in $stubs; do
+    printf 'Package: %s\nVersion: 99:0\nArchitecture: all\nStatus: install ok installed\n\n' "$s"
+  done >> /tmp/status
+  echo "capsid: not installed (dependencies of the minimal set only): $(echo $stubs)" >&2
+  # shellcheck disable=SC2086
+  apt-get install -y --download-only --no-install-recommends \
+      -o Dir::State::status=/tmp/status -o Dir::Cache::archives=/debs/extra/ $extra
+fi
+
+# 4. Unpack and record every package
+for d in /debs/base/*.deb /debs/extra/*.deb; do
+  [ -e "$d" ] || continue
+  dpkg-deb --fsys-tarfile "$d" | tar -x --keep-directory-symlink -C /rootfs
+  dpkg-deb -f "$d" > "/rootfs/var/lib/dpkg/status.d/$(dpkg-deb -f "$d" Package)"
+done
+scripted=()
+for d in /debs/extra/*.deb; do
+  [ -e "$d" ] || continue
+  if dpkg-deb -I "$d" postinst > /dev/null 2>&1; then scripted+=("$(dpkg-deb -f "$d" Package)"); fi
+done
+if [ -n "${scripted[*]:-}" ]; then
+  echo "capsid: warning: maintainer scripts not run (alternatives, caches) for: ${scripted[*]}" >&2
+fi
+for t in "${keep[@]}"; do mkdir -p "/rootfs$t" && cp -a "$t/." "/rootfs$t/"; done
+rm -rf /rootfs/usr/local/include
+
+# 5. What maintainer scripts would have done
+ln -sf dash /rootfs/usr/bin/sh
+ln -sf which.debianutils /rootfs/usr/bin/which
+ln -sf mawk /rootfs/usr/bin/awk && ln -sf mawk /rootfs/usr/bin/nawk
+mkdir -p /rootfs/etc/ssl/certs
+find /rootfs/usr/share/ca-certificates -name '*.crt' | LC_ALL=C sort | xargs cat > /rootfs/etc/ssl/certs/ca-certificates.crt
+ln -sf /usr/share/zoneinfo/Etc/UTC /rootfs/etc/localtime && echo Etc/UTC > /rootfs/etc/timezone
+# base-files: login profile (sources /etc/profile.d) and root dotfiles; libc-bin: name service order
+# (without nsswitch.conf glibc asks DNS before /etc/hosts)
+mkdir -p /rootfs/root /rootfs/opt /rootfs/mnt /rootfs/srv /rootfs/run/lock
+cp -p /rootfs/usr/share/base-files/profile /rootfs/etc/profile
+cp -p /rootfs/usr/share/base-files/dot.profile /rootfs/root/.profile
+cp -p /rootfs/usr/share/base-files/dot.bashrc /rootfs/root/.bashrc
+cp -p /rootfs/usr/share/libc-bin/nsswitch.conf /rootfs/etc/nsswitch.conf
+ln -sf debian /rootfs/etc/dpkg/origins/default
+ldconfig -r /rootfs
+
+# 6. Accounts, HPC mount points and scratch permissions (no useradd: no passwd package)
+printf '%s\n' 'root:x:0:0:root:/root:/bin/bash' 'bio:x:1000:1000:bio:/home/bio:/bin/bash' \
+    'nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin' > /rootfs/etc/passwd
+printf '%s\n' 'root:x:0:' 'bio:x:1000:' 'nogroup:x:65534:' > /rootfs/etc/group
+mkdir -p /rootfs/root /rootfs/run /rootfs/var/tmp /rootfs/home/bio \
+    /rootfs/scratch /rootfs/data /rootfs/work /rootfs/lustre /rootfs/shared /rootfs/tmp
+cp -a /rootfs/etc/skel/. /rootfs/home/bio/
+chown -R 1000:1000 /rootfs/home/bio
+chmod 0700 /rootfs/root
+chmod 1777 /rootfs/run/lock /rootfs/tmp /rootfs/var/tmp /rootfs/scratch /rootfs/data /rootfs/work /rootfs/lustre /rootfs/shared
+# Documentation goes, but not the copyright files: they are the licence notices redistribution requires
+# and what SBOM generators read the package licences from
+find /rootfs/usr/share/doc -mindepth 1 ! -type d ! -name copyright -delete
+find /rootfs/usr/share/doc -mindepth 1 -type d -empty -delete
+rm -rf /rootfs/usr/share/man /rootfs/usr/share/info /rootfs/usr/share/lintian
+EOF_ROOTFS
+
+# ---- Runtime: minimal Debian userland, non-root, tini as PID 1, HPC & workflow-engine ready ----
+FROM scratch AS runtime
+COPY --from=rootfs /rootfs /
+
+ARG SOURCE_DATE_EPOCH=1700000000
 
 # PATH for login shells (profile.d) and PAM sessions (/etc/environment is not expanded);
 # single quotes are intended: ${PATH:-} must be expanded at login, not at build time

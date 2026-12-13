@@ -54,10 +54,11 @@
 <section class="numbered" id="building">
   <h2><span class="secno">3</span>Building</h2>
   <div class="body">
-    <p>Images are multi-stage builds. The builder stage installs the locked closure; the runtime stage starts from a
-      Debian slim image referenced by digest, with system packages taken from a dated
-      <a href="https://snapshot.debian.org/">snapshot.debian.org</a> archive, so <code>apt</code> resolves the same
-      versions on every build. File timestamps in every layer are clamped to <code>SOURCE_DATE_EPOCH</code>, so a rebuild from the same
+    <p>Images are multi-stage builds. The builder stage installs the locked closure; the runtime stage starts empty and
+      receives only the Debian packages it needs (a minimal shell userland, the libraries the tool links to and any
+      declared runtime packages), taken from a dated <a href="https://snapshot.debian.org/">snapshot.debian.org</a>
+      archive, so <code>apt</code> resolves the same versions on every build. There is no package manager in the
+      final image. File timestamps in every layer are clamped to <code>SOURCE_DATE_EPOCH</code>, so a rebuild from the same
       recipe, lockfile and engine version is expected to yield the same image digest.
       <a href="{{ ENGINE_URL }}/blob/main/docs/reproducibility.md">Reproducibility guide →</a></p>
   </div>

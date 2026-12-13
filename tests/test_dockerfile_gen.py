@@ -24,8 +24,9 @@ def test_dockerfile_pixi_hpc_hardening():
     assert 'pixi add "samtools==1.25"' in df
 
     # Verify HPC mount points
-    assert "mkdir -p /scratch /data /work /lustre /shared /tmp /home/bio" in df
-    assert "chmod 1777 /tmp /scratch /data /work /lustre /shared" in df
+    mounts = "/rootfs/scratch /rootfs/data /rootfs/work /rootfs/lustre /rootfs/shared"
+    assert f"/rootfs/home/bio \\\n    {mounts} /rootfs/tmp" in df  # mkdir -p ... continued line
+    assert any(line.startswith("chmod 1777") and mounts in line for line in df.splitlines())
 
     # Verify subshell environment persistence
     assert "/etc/profile.d/capsid.sh" in df
@@ -67,8 +68,11 @@ def test_uv_runtime_matches_builder_python():
     )
     df = generate_dockerfile(recipe)
     builder = df.split("AS python_builder")[0].splitlines()[-1].removeprefix("FROM ").strip()
-    runtime = df.split("AS runtime")[0].splitlines()[-1].removeprefix("FROM ").strip()
-    assert builder == runtime
+    rootfs = df.split("AS rootfs")[0].splitlines()[-1].removeprefix("FROM ").strip()
+    assert builder == rootfs
+    # the interpreter tree of that image is carried into the minimal runtime
+    assert "keep=(/usr/local)" in df
+    assert "FROM scratch AS runtime" in df
     assert builder.startswith("python:3.12-slim-bookworm@sha256:")
     assert "python3-minimal" not in df
     assert "/etc/capsid/requirements.lock" in df
@@ -153,8 +157,9 @@ def test_stack_uses_shared_hardened_runtime():
     assert "LD_LIBRARY_PATH=" not in df and "export LD_LIBRARY_PATH" not in df
     assert "USER 1000:1000" in df
     assert "/etc/capsid/pixi.lock" in df and "/etc/capsid/requirements.lock" in df
+    assert "keep=(/usr/local)" in df  # Python of the uv component
     for line in df.splitlines():
-        if line.startswith("FROM "):
+        if line.startswith("FROM ") and line != "FROM scratch AS runtime":
             assert "@sha256:" in line, line
 
 
@@ -268,7 +273,8 @@ def test_conda_env_is_built_at_its_runtime_path():
     assert f"WORKDIR {PIXI_WORKSPACE}" in df
     copies = re.findall(r"^COPY --from=pixi_builder (\S+) (\S+)$", df, re.MULTILINE)
     env_copies = [(src, dst) for src, dst in copies if "envs" in src]
-    assert env_copies == [(CONDA_PREFIX, CONDA_PREFIX)]
+    # once into the rootfs stage (library scan), once into the runtime
+    assert env_copies == [(CONDA_PREFIX, CONDA_PREFIX)] * 2
     assert f'CONDA_PREFIX="{CONDA_PREFIX}"' in df
 
 
@@ -294,3 +300,20 @@ def test_recipe_values_cannot_inject_dockerfile_or_shell():
     r.name = "demo\nRUN evil"
     with pytest.raises(ValueError, match="not a valid recipe name"):
         generate_dockerfile(r)
+
+
+def test_minimal_runtime_rootfs():
+    """Default bases: runtime is FROM scratch plus unpacked Debian packages that scanners can still see."""
+    r = _typed_recipe(BuildType.PIXI_CONDA, conda_packages=["samtools==1.25"])
+    r.build.dependencies["run"] = ["pigz"]
+    df = generate_dockerfile(r)
+    assert "FROM scratch AS runtime" in df and "COPY --from=rootfs /rootfs /" in df
+    assert "declared=(pigz)" in df
+    assert "/var/lib/dpkg/status.d/" in df  # package records for SBOM and vulnerability scanners
+    assert "Version: 99:0" in df  # stubs for dependencies left out on purpose (dpkg, debconf)
+    assert "/rootfs/etc/nsswitch.conf" in df and "/rootfs/etc/profile" in df
+    assert "! -name copyright" in df  # licence notices kept
+    assert "apt-get install -y --no-install-recommends \\\n        tini" not in df
+    # apt must not reach the final image
+    runtime = df.split("FROM scratch AS runtime")[1]
+    assert "apt-get" not in runtime and "useradd" not in runtime

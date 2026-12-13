@@ -30,13 +30,13 @@ from capsid.templating import render
 #   python scripts/bump_pins.py   (or: docker buildx imagetools inspect <image>:<tag>)
 # Dockerfile frontend (the `# syntax=` parser image) -- also part of the build input
 DOCKERFILE_FRONTEND = "docker/dockerfile:1.4@sha256:9ba7531bd80fb0a858632727cf7a112fbfd19b17e94c4e84ced81e24ef1a0dbc"
-DEFAULT_DEBIAN_RUNTIME = "debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc"
+DEFAULT_DEBIAN_RUNTIME = "debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
 DEFAULT_PIXI_BUILDER = (
     "ghcr.io/prefix-dev/pixi:0.84.2@sha256:8201f134655a8261f382ee565ddf1498e5f215887bb14e812e1f47c09f4f7196"
 )
 # Rust toolchain for rust-cargo recipes (Debian bookworm, like the runtime)
 DEFAULT_RUST_BUILDER = (
-    "rust:1.100.0-slim-bookworm@sha256:7c7d4eb4d05b7781187a327809466cfddf29753f6defdc3d19a0e291951b7a37"
+    "rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126"
 )
 DEFAULT_UV_BUILDER = (
     "ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85"
@@ -45,15 +45,15 @@ DEFAULT_UV_BUILDER = (
 # interpreter (/usr/local/bin/python3.X) exists in both stages.
 PYTHON_RUNTIME_IMAGES = {
     "3.10": "python:3.10-slim-bookworm@sha256:5be5aaecb962a41567bc8041f1e9e3432cb085b037fe057f9a562630b2e4b370",
-    "3.11": "python:3.11-slim-bookworm@sha256:a83ba18aef0f865b1a4a611c2cf460fe446f2795673bbb9fe43be570439e3b39",
-    "3.12": "python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df",
-    "3.13": "python:3.13-slim-bookworm@sha256:a5a7017efc5969e00ae2b91c8eb0631049a569652aa4ffc4501769049ae45c72",
+    "3.11": "python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1",
+    "3.12": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+    "3.13": "python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3",
 }
 DEFAULT_PYTHON_VERSION = "3.12"
 
 # snapshot.debian.org timestamp for apt. Must be newer than the base images above
 # (bump together with the digests to pick up security updates).
-DEFAULT_APT_SNAPSHOT = "20261115T000000Z"
+DEFAULT_APT_SNAPSHOT = "20261213T000000Z"
 DEBIAN_SUITE = "bookworm"
 DEFAULT_SOURCE_DATE_EPOCH = 1700000000
 
@@ -75,6 +75,17 @@ PIXI_BUILDER_TEMPLATE = "dockerfile/pixi_builder.j2"
 SOURCE_BUILDER_TEMPLATE = "dockerfile/source_builder.j2"
 RUNTIME_TEMPLATE = "dockerfile/runtime.j2"
 APT_SNAPSHOT_TEMPLATE = "dockerfile/apt_snapshot.j2"
+ROOTFS_TEMPLATE = "dockerfile/rootfs.j2"
+
+# Debian packages of the minimal runtime userland (see templates/dockerfile/rootfs.j2). Libraries the
+# tool links to are added per image. Not included: apt, dpkg, perl, util-linux, login/PAM, systemd libs.
+RUNTIME_PACKAGES = [
+    "base-files", "netbase", "tzdata", "ca-certificates",
+    "libc6", "libc-bin", "libgcc-s1", "gcc-12-base", "libstdc++6", "libcrypt1",
+    "bash", "libtinfo6", "dash", "tini",
+    "coreutils", "libacl1", "libattr1", "libselinux1", "libpcre2-8-0", "libgmp10",
+    "debianutils", "diffutils", "findutils", "grep", "sed", "mawk", "tar", "gzip", "hostname",
+]  # fmt: skip
 
 
 # apt packages every source builder needs, plus the toolchain of each strategy
@@ -146,10 +157,33 @@ def render_dockerfile(
     fair_assets: list[dict[str, str]] | None = None,
     extra_env: dict[str, str] | None = None,
     links: list[tuple[str, str]] | None = None,
+    minimal: bool = True,
+    keep_trees: list[str] | None = None,
 ) -> str:
-    """Assemble builder stage(s) + the shared hardened runtime stage."""
+    """
+    Assemble builder stage(s) + the shared hardened runtime stage.
+
+    minimal: build the runtime from scratch with only the Debian packages it needs (rootfs.j2);
+    False keeps the whole base image (used for custom base images, which may not be Debian).
+    keep_trees: directories of the base image to keep in a minimal runtime (the Python of uv images).
+    """
+    rootfs = ""
+    if minimal:
+        rootfs = render(
+            ROOTFS_TEMPLATE,
+            runtime_base=runtime_base,
+            source_date_epoch=source_date_epoch,
+            apt_setup=apt,
+            run_deps=run_deps,
+            copies=copies,
+            base_packages=RUNTIME_PACKAGES,
+            scan_trees=[c[2] for c in copies] + (keep_trees or []),
+            keep_trees=keep_trees or [],
+        ).rstrip()
     runtime = render(
         RUNTIME_TEMPLATE,
+        minimal=minimal,
+        rootfs=rootfs,
         runtime_base=runtime_base,
         source_date_epoch=source_date_epoch,
         apt_setup=apt,
@@ -355,4 +389,6 @@ def generate_dockerfile(recipe: Recipe) -> str:
         fair_assets=_fair_assets(recipe),
         extra_env={**env, **b.env},
         links=links,
+        minimal=not b.base_image,
+        keep_trees=["/usr/local"] if b.type == BuildType.UV_PYPI and not b.base_image else [],
     )

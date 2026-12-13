@@ -191,6 +191,7 @@ def generate_stack_dockerfile(stack: StackRecipe, resolved_recipes: list[Recipe]
         apt=apt,
         extra_env=env,
         links=links,
+        keep_trees=["/usr/local"] if pypi_packages else [],
         fair_assets=[
             {
                 "marker": "EOF_STACK",
