@@ -1,12 +1,12 @@
 // Nextflow DSL2 Module for lz4 v1.10.0
-// Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+// Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 process LZ4 {
     tag "$meta.id"
     label 'process_medium'
 
     // Docker/Podman pull it directly; Apptainer/Singularity convert the same OCI image
-    container "ghcr.io/labiomics/capsid/lz4:1.10.0"
+    container "ghcr.io/capsideo/lz4:1.10.0"
 
     input:
     tuple val(meta), path(reads)

@@ -1,13 +1,13 @@
 # Reproducibility
 
-A Capsid image is a function of three inputs:
+A Capsideo image is a function of three inputs:
 
 1. the **recipe** (`recipe.yaml` or stack `.yaml`);
 2. its **lockfile** (`pixi.lock` / `requirements.lock`), or the `sha256` of its source archives;
-3. the **Capsid version** that renders the Dockerfile, which fixes every base image, builder image and
+3. the **Capsideo version** that renders the Dockerfile, which fixes every base image, builder image and
    the apt snapshot.
 
-With the same three inputs, Capsid renders a byte-identical Dockerfile, and a build with
+With the same three inputs, Capsideo renders a byte-identical Dockerfile, and a build with
 `rewrite-timestamp` produces the same image digest. This page explains each mechanism and how to
 check the result.
 
@@ -27,7 +27,7 @@ check the result.
 | Input | How it is pinned | Where |
 | :--- | :--- | :--- |
 | Dockerfile syntax | `docker/dockerfile:1.4@sha256:…` | first line of every Dockerfile |
-| Runtime and builder images | `image:tag@sha256:…` (Debian, Python, pixi, uv, Rust) | `src/capsid/builders/dockerfile_gen.py` |
+| Runtime and builder images | `image:tag@sha256:…` (Debian, Python, pixi, uv, Rust) | `src/capsideo/builders/dockerfile_gen.py` |
 | Debian packages | `snapshot.debian.org` timestamp | `DEFAULT_APT_SNAPSHOT`, or `build.apt_snapshot` |
 | Conda packages | `pixi.lock`: every artefact URL with SHA-256, per platform | next to the recipe |
 | PyPI packages | `requirements.lock`: every distribution with `--hash=sha256:` | next to the recipe |
@@ -35,19 +35,19 @@ check the result.
 | Prebuilt binaries | `build.sha256_amd64` / `build.sha256_arm64` | recipe |
 | Rust dependencies | the project's own `Cargo.lock` (`cargo install --locked`) | inside the source archive |
 | File and image timestamps | `SOURCE_DATE_EPOCH` (`build.source_date_epoch`, default `1700000000`) | recipe |
-| Embedded metadata | generated from the recipe only (no "now", no host data) | `/etc/capsid/` |
+| Embedded metadata | generated from the recipe only (no "now", no host data) | `/etc/capsideo/` |
 
 The generated Dockerfile embeds the lockfile and all metadata as heredocs. It is the complete build
-input: archive it, and the build can be repeated without Capsid.
+input: archive it, and the build can be repeated without Capsideo.
 
 ## Lockfiles
 
 ```bash
-capsid lock recipes/samtools/1.25/recipe.yaml
-capsid lock stacks/variant-calling-stack.yaml
+capsideo lock recipes/samtools/1.25/recipe.yaml
+capsideo lock stacks/variant-calling-stack.yaml
 ```
 
-`capsid lock` runs the solver inside the same digest-pinned pixi or uv image that the build uses, so
+`capsideo lock` runs the solver inside the same digest-pinned pixi or uv image that the build uses, so
 the lockfile matches what the build can install:
 
 - **pixi** resolves the conda environment for every platform in `platforms` and writes `pixi.lock`.
@@ -56,13 +56,13 @@ the lockfile matches what the build can install:
   `uv pip install --require-hashes`, which refuses any distribution whose hash is not in the file.
 
 Without a lockfile the build still works, but dependencies are resolved at build time and the image
-records what it got (`/etc/capsid/requirements.lock` or `/etc/capsid/pixi.lock`). The linter warns
+records what it got (`/etc/capsideo/requirements.lock` or `/etc/capsideo/pixi.lock`). The linter warns
 about it (`W014`) and reports lockfiles that no longer match the recipe (`E016`, `E017`).
 
 ## Debian packages
 
 Debian's mirrors change continuously, so `apt-get install` alone is not reproducible. Every builder
-and runtime stage that uses Capsid's default images rewrites the apt sources to a fixed
+and runtime stage that uses Capsideo's default images rewrites the apt sources to a fixed
 [snapshot.debian.org](https://snapshot.debian.org) timestamp:
 
 ```
@@ -88,14 +88,14 @@ it (GCC, Python's bytecode compiler, many packagers) use it as well.
 
 ## Publishing
 
-`capsid build --push` (and the Capsid Hub publish workflow) runs, after the test passed:
+`capsideo build --push` (and the Capsideo Hub publish workflow) runs, after the test passed:
 
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -f .capsid-build/<name>/Dockerfile --build-arg SOURCE_DATE_EPOCH=<epoch> \
+  -f .capsideo-build/<name>/Dockerfile --build-arg SOURCE_DATE_EPOCH=<epoch> \
   --provenance=false \
   --output type=image,name=<tag>,push=true,unpack=false,rewrite-timestamp=true \
-  .capsid-build/<name>
+  .capsideo-build/<name>
 ```
 
 - `rewrite-timestamp=true` clamps the modification time of every file in every layer to
@@ -107,7 +107,7 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 With Podman, the equivalent is `podman build --manifest <tag> --source-date-epoch <epoch>
 --rewrite-timestamp` followed by `podman manifest push`.
 
-Foreign architectures are built with QEMU emulation unless native builders are configured. Capsid Hub
+Foreign architectures are built with QEMU emulation unless native builders are configured. Capsideo Hub
 publishes from an amd64 runner and then pulls the pushed digest and runs the recipe's test on native
 amd64 **and** arm64 runners.
 
@@ -116,7 +116,7 @@ amd64 **and** arm64 runners.
 Rebuild a recipe twice into OCI archives and compare the manifests:
 
 ```bash
-capsid dockerfile recipes/seqkit/2.8.2/recipe.yaml -o /tmp/seqkit.Dockerfile
+capsideo dockerfile recipes/seqkit/2.8.2/recipe.yaml -o /tmp/seqkit.Dockerfile
 for i in 1 2; do
   docker buildx build --no-cache --platform linux/amd64 -f /tmp/seqkit.Dockerfile \
     --build-arg SOURCE_DATE_EPOCH=1700000000 --provenance=false \
@@ -125,14 +125,14 @@ done
 for i in 1 2; do tar -xOf /tmp/seqkit-$i.tar index.json | sha256sum; done
 ```
 
-The two digests are identical. To check a published image, rebuild it with the Capsid version the hub
-used (the `CAPSID_REF` commit in the hub's workflows; also recorded in the `io.capsid.version` label)
+The two digests are identical. To check a published image, rebuild it with the Capsideo version the hub
+used (the `CAPSIDEO_REF` commit in the hub's workflows; also recorded in the `io.capsideo.version` label)
 and compare with `docker buildx imagetools inspect <image>`.
 
 ## Updating pins
 
 Pins age: base images receive security fixes and new apt snapshots contain updated packages. In the
-Capsid repository, `scripts/bump_pins.py` re-resolves every `image:tag@sha256:` literal **for the same
+Capsideo repository, `scripts/bump_pins.py` re-resolves every `image:tag@sha256:` literal **for the same
 tag** and sets `DEFAULT_APT_SNAPSHOT` to today:
 
 ```bash
@@ -144,8 +144,8 @@ The `bump-pins` workflow runs it every Monday, runs the unit tests and two locke
 pixi, one uv, each with its container test), and opens a pull request. Changing an image *tag*
 (for example a new pixi or Python minor version) stays a deliberate, reviewed change.
 
-A new Capsid version therefore produces different digests for the same recipe. Capsid Hub records
-which engine commit it used (`CAPSID_REF`), and a recipe can freeze its Debian packages
+A new Capsideo version therefore produces different digests for the same recipe. Capsideo Hub records
+which engine commit it used (`CAPSIDEO_REF`), and a recipe can freeze its Debian packages
 independently with `build.apt_snapshot`.
 
 ## What is not covered

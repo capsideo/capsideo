@@ -1,12 +1,12 @@
 // Nextflow DSL2 Module for cutadapt v5.2
-// Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+// Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 process CUTADAPT {
     tag "$meta.id"
     label 'process_medium'
 
     // Docker/Podman pull it directly; Apptainer/Singularity convert the same OCI image
-    container "ghcr.io/labiomics/capsid/cutadapt:5.2"
+    container "ghcr.io/capsideo/cutadapt:5.2"
 
     input:
     tuple val(meta), path(reads)

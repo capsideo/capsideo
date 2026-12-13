@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Refresh the digest-pinned images and the apt snapshot in capsid/builders/dockerfile_gen.py.
+Refresh the digest-pinned images and the apt snapshot in capsideo/builders/dockerfile_gen.py.
 
 Every "<image>:<tag>@sha256:<digest>" literal is re-resolved for the SAME tag (version bumps
 stay a deliberate change) and DEFAULT_APT_SNAPSHOT is set to today's date (UTC), which is
@@ -19,7 +19,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-TARGET = Path(__file__).resolve().parent.parent / "src/capsid/builders/dockerfile_gen.py"
+TARGET = Path(__file__).resolve().parent.parent / "src/capsideo/builders/dockerfile_gen.py"
 PIN_RE = re.compile(r'"(?P<ref>[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+)@(?P<digest>sha256:[0-9a-f]{64})"')
 SNAPSHOT_RE = re.compile(r'^DEFAULT_APT_SNAPSHOT = "(?P<ts>\d{8}T\d{6}Z)"$', re.M)
 

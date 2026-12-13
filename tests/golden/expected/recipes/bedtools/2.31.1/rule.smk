@@ -1,5 +1,5 @@
 # Snakemake Rule for bedtools v2.31.1
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule bedtools:
     input:
@@ -13,7 +13,7 @@ rule bedtools:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/bedtools:2.31.1"
+        "docker://ghcr.io/capsideo/bedtools:2.31.1"
     shell:
         """
         bedtools \

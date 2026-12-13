@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/bcftools:1.25
+From: ghcr.io/capsideo/bcftools:1.25
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)

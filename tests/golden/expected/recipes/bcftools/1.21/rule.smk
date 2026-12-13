@@ -1,5 +1,5 @@
 # Snakemake Rule for bcftools v1.21
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule bcftools:
     input:
@@ -13,7 +13,7 @@ rule bcftools:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/bcftools:1.21"
+        "docker://ghcr.io/capsideo/bcftools:1.21"
     shell:
         """
         bcftools \

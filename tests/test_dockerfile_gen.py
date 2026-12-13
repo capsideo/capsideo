@@ -5,9 +5,9 @@ Unit tests for Dockerfile generation.
 import pytest
 from pydantic import ValidationError
 
-from capsid.builders.dockerfile_gen import generate_dockerfile
-from capsid.builders.stack_builder import generate_stack_dockerfile
-from capsid.models import BuildConfig, BuildType, Recipe, StackComponent, StackRecipe, TestConfig
+from capsideo.builders.dockerfile_gen import generate_dockerfile
+from capsideo.builders.stack_builder import generate_stack_dockerfile
+from capsideo.models import BuildConfig, BuildType, Recipe, StackComponent, StackRecipe, TestConfig
 
 
 def test_dockerfile_pixi_hpc_hardening():
@@ -29,7 +29,7 @@ def test_dockerfile_pixi_hpc_hardening():
     assert any(line.startswith("chmod 1777") and mounts in line for line in df.splitlines())
 
     # Verify subshell environment persistence
-    assert "/etc/profile.d/capsid.sh" in df
+    assert "/etc/profile.d/capsideo.sh" in df
     assert "/etc/environment" in df
 
     # Verify cache redirection
@@ -55,7 +55,7 @@ def test_dockerfile_uv_pypi_hardening():
     assert "ghcr.io/astral-sh/uv" in df
     assert 'uv pip install --no-cache "cutadapt==5.2"' in df
     assert "/scratch" in df
-    assert 'io.capsid.orchestrators="nextflow,snakemake"' in df
+    assert 'io.capsideo.orchestrators="nextflow,snakemake"' in df
 
 
 def test_uv_runtime_matches_builder_python():
@@ -75,7 +75,7 @@ def test_uv_runtime_matches_builder_python():
     assert "FROM scratch AS runtime" in df
     assert builder.startswith("python:3.12-slim-bookworm@sha256:")
     assert "python3-minimal" not in df
-    assert "/etc/capsid/requirements.lock" in df
+    assert "/etc/capsideo/requirements.lock" in df
 
 
 def test_unsupported_python_version_rejected():
@@ -126,7 +126,7 @@ def test_labels_are_escaped_and_continuations_valid():
     )
     df = generate_dockerfile(recipe)
     assert 'description="Tool with \\"quotes\\" and \\\\ slash"' in df
-    assert 'io.capsid.fair.module_nf="/etc/capsid/module.nf" \\\n' in df
+    assert 'io.capsideo.fair.module_nf="/etc/capsideo/module.nf" \\\n' in df
     # No blank / whitespace-only line inside a line continuation
     lines = df.splitlines()
     for i, line in enumerate(lines[:-1]):
@@ -156,7 +156,7 @@ def test_stack_uses_shared_hardened_runtime():
     df = generate_stack_dockerfile(stack, [fastp, multiqc])
     assert "LD_LIBRARY_PATH=" not in df and "export LD_LIBRARY_PATH" not in df
     assert "USER 1000:1000" in df
-    assert "/etc/capsid/pixi.lock" in df and "/etc/capsid/requirements.lock" in df
+    assert "/etc/capsideo/pixi.lock" in df and "/etc/capsideo/requirements.lock" in df
     assert "keep=(/usr/local)" in df  # Python of the uv component
     for line in df.splitlines():
         if line.startswith("FROM ") and line != "FROM scratch AS runtime":
@@ -196,7 +196,7 @@ def test_autotools_bootstraps_configure_when_missing():
 
 
 def test_rust_cargo_uses_pinned_rust_builder_and_locked_install():
-    from capsid.builders.dockerfile_gen import DEFAULT_RUST_BUILDER
+    from capsideo.builders.dockerfile_gen import DEFAULT_RUST_BUILDER
 
     df = generate_dockerfile(_typed_recipe(BuildType.RUST_CARGO, cargo_args=["--features", "x"], **SRC))
     assert f"FROM {DEFAULT_RUST_BUILDER} AS source_builder" in df
@@ -245,7 +245,7 @@ def test_binary_build_requires_url_and_checksum_for_every_platform():
 
 
 def test_binary_single_platform_only_needs_that_platform():
-    from capsid.models import Platform
+    from capsideo.models import Platform
 
     recipe = _typed_recipe(BuildType.BINARY, binary_url_amd64=BIN["binary_url_amd64"], sha256_amd64="c" * 64)
     recipe.platforms = [Platform.LINUX_AMD64]
@@ -265,7 +265,7 @@ def test_conda_env_is_built_at_its_runtime_path():
     """Conda packages embed their prefix: the env must not be relocated between stages."""
     import re
 
-    from capsid.builders.dockerfile_gen import CONDA_PREFIX, PIXI_WORKSPACE
+    from capsideo.builders.dockerfile_gen import CONDA_PREFIX, PIXI_WORKSPACE
 
     r = _typed_recipe(BuildType.PIXI_CONDA, conda_packages=["samtools==1.25"])
     df = generate_dockerfile(r)

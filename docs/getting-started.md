@@ -10,15 +10,15 @@ This guide takes a tool from an upstream package to a tested image and a workflo
 - [6. Build and test](#6-build-and-test)
 - [7. Use the image in a workflow](#7-use-the-image-in-a-workflow)
 - [8. Combine tools in a stack](#8-combine-tools-in-a-stack)
-- [9. Publish to Capsid Hub](#9-publish-to-capsid-hub)
+- [9. Publish to Capsideo Hub](#9-publish-to-hub)
 
 ---
 
 ## 1. Install
 
 ```bash
-uv tool install git+https://github.com/LaBiOmicS/capsid.git
-capsid --help
+uv tool install git+https://github.com/capsideo/capsideo.git
+capsideo --help
 ```
 
 You also need Docker (with BuildKit) or Podman. Apptainer or Singularity is optional and only
@@ -30,18 +30,18 @@ needed to produce `.sif` files locally.
 
 ### Generate it from upstream
 
-`capsid init` inspects an upstream package and writes `recipes/<tool>/<version>/recipe.yaml`:
+`capsideo init` inspects an upstream package and writes `recipes/<tool>/<version>/recipe.yaml`:
 
 ```bash
-capsid init bioconda:samtools@1.25     # conda package from Bioconda -> pixi-conda recipe
-capsid init pypi:cutadapt@5.2          # PyPI package               -> uv-pypi recipe
-capsid init github:lh3/minimap2        # GitHub release             -> source recipe (build system detected)
-capsid init cutadapt                   # no prefix: tries PyPI, then Bioconda, then GitHub
+capsideo init bioconda:samtools@1.25     # conda package from Bioconda -> pixi-conda recipe
+capsideo init pypi:cutadapt@5.2          # PyPI package               -> uv-pypi recipe
+capsideo init github:lh3/minimap2        # GitHub release             -> source recipe (build system detected)
+capsideo init cutadapt                   # no prefix: tries PyPI, then Bioconda, then GitHub
 ```
 
 Useful options: `--version/-v` to choose a version, `--out/-o` to choose the output path and
 `--dry-run` to print the YAML instead of writing it. Always review a generated recipe: description,
-license and test command come from upstream metadata and may need editing. For GitHub, Capsid
+license and test command come from upstream metadata and may need editing. For GitHub, Capsideo
 downloads the release (or tag) archive, records its SHA-256, and picks `rust-cargo`, `cmake`,
 `autotools` or `make` from the files in the repository; build dependencies may still need to be
 added by hand.
@@ -108,7 +108,7 @@ JSON Schema can validate recipes as you type; see [Recipe schema](recipe-referen
 ## 3. Lock the dependencies
 
 ```bash
-capsid lock recipes/samtools/1.25/recipe.yaml
+capsideo lock recipes/samtools/1.25/recipe.yaml
 ```
 
 This resolves the complete dependency closure inside the same digest-pinned pixi or uv image used
@@ -126,10 +126,10 @@ dependencies are resolved at build time and can change between builds (the linte
 ## 4. Lint
 
 ```bash
-capsid lint recipes/samtools/1.25/recipe.yaml   # one recipe
-capsid lint stacks/variant-calling-stack.yaml   # one stack
-capsid lint .                                    # every recipe and stack in a tree
-capsid lint . --catalog catalog.json --strict    # also flag published versions; fail on warnings
+capsideo lint recipes/samtools/1.25/recipe.yaml   # one recipe
+capsideo lint stacks/variant-calling-stack.yaml   # one stack
+capsideo lint .                                    # every recipe and stack in a tree
+capsideo lint . --catalog catalog.json --strict    # also flag published versions; fail on warnings
 ```
 
 Errors make the command fail; warnings are reported but only fail it with `--strict`.
@@ -143,8 +143,8 @@ in [Security](security.md#recipe-linter).
 ## 5. Inspect the Dockerfile
 
 ```bash
-capsid dockerfile recipes/samtools/1.25/recipe.yaml
-capsid dockerfile recipes/samtools/1.25/recipe.yaml -o Dockerfile
+capsideo dockerfile recipes/samtools/1.25/recipe.yaml
+capsideo dockerfile recipes/samtools/1.25/recipe.yaml -o Dockerfile
 ```
 
 The Dockerfile is self-contained: lockfiles and metadata are embedded as heredocs, so it can be
@@ -155,21 +155,21 @@ built anywhere with `docker buildx build`.
 ## 6. Build and test
 
 ```bash
-capsid build recipes/samtools/1.25/recipe.yaml
+capsideo build recipes/samtools/1.25/recipe.yaml
 ```
 
-`capsid build` renders the Dockerfile into `.capsid-build/<tool>/`, builds the image for the host
+`capsideo build` renders the Dockerfile into `.capsideo-build/<tool>/`, builds the image for the host
 architecture (tag `<tool>:<version>` unless `--tag` is given), and runs the recipe's test. A failing
 test exits with code 2.
 
 Common variations:
 
 ```bash
-capsid build recipe.yaml --tag ghcr.io/me/samtools:1.25   # custom tag
-capsid build recipe.yaml --apptainer                      # also write samtools-1.25.sif
-capsid build recipe.yaml --engine podman                  # force Podman
-capsid build recipe.yaml --no-cache                       # ignore the build cache
-capsid build recipe.yaml --push --tag ghcr.io/me/samtools:1.25
+capsideo build recipe.yaml --tag ghcr.io/me/samtools:1.25   # custom tag
+capsideo build recipe.yaml --apptainer                      # also write samtools-1.25.sif
+capsideo build recipe.yaml --engine podman                  # force Podman
+capsideo build recipe.yaml --no-cache                       # ignore the build cache
+capsideo build recipe.yaml --push --tag ghcr.io/me/samtools:1.25
 ```
 
 `--push` publishes only after the test passed. It rebuilds the image for every platform listed in
@@ -179,9 +179,9 @@ QEMU/binfmt or native builders. See [Reproducibility](reproducibility.md#publish
 Run the test again later, or against another engine:
 
 ```bash
-capsid test recipes/samtools/1.25/recipe.yaml
-capsid test recipes/samtools/1.25/recipe.yaml --image ghcr.io/labiomics/capsid/samtools:1.25
-capsid test recipes/samtools/1.25/recipe.yaml --engine apptainer --sif samtools-1.25.sif
+capsideo test recipes/samtools/1.25/recipe.yaml
+capsideo test recipes/samtools/1.25/recipe.yaml --image ghcr.io/capsideo/samtools:1.25
+capsideo test recipes/samtools/1.25/recipe.yaml --engine apptainer --sif samtools-1.25.sif
 ```
 
 ---
@@ -189,14 +189,14 @@ capsid test recipes/samtools/1.25/recipe.yaml --engine apptainer --sif samtools-
 ## 7. Use the image in a workflow
 
 ```bash
-capsid export nextflow  recipes/samtools/1.25/recipe.yaml -o modules/samtools.nf
-capsid export snakemake recipes/samtools/1.25/recipe.yaml -o rules/samtools.smk
-capsid export config    --target recipes/samtools/1.25/recipe.yaml -o nextflow.config
-capsid export def       recipes/samtools/1.25/recipe.yaml -o samtools.def
-capsid export sbom      recipes/samtools/1.25/recipe.yaml -o samtools.spdx.json
+capsideo export nextflow  recipes/samtools/1.25/recipe.yaml -o modules/samtools.nf
+capsideo export snakemake recipes/samtools/1.25/recipe.yaml -o rules/samtools.smk
+capsideo export config    --target recipes/samtools/1.25/recipe.yaml -o nextflow.config
+capsideo export def       recipes/samtools/1.25/recipe.yaml -o samtools.def
+capsideo export sbom      recipes/samtools/1.25/recipe.yaml -o samtools.spdx.json
 ```
 
-By default the exports reference `ghcr.io/labiomics/capsid/<tool>:<version>`; use `--registry` to
+By default the exports reference `ghcr.io/capsideo/<tool>:<version>`; use `--registry` to
 point to your own registry. The generated modules are starting points; adapt inputs, outputs and the
 command line to your pipeline. More in [Workflow integration](workflow-integration.md).
 
@@ -222,24 +222,24 @@ test:
 ```
 
 ```bash
-capsid lock stacks/variant-calling-stack.yaml     # -> stacks/variant-calling-stack.pixi.lock
-capsid stack build stacks/variant-calling-stack.yaml
+capsideo lock stacks/variant-calling-stack.yaml     # -> stacks/variant-calling-stack.pixi.lock
+capsideo stack build stacks/variant-calling-stack.yaml
 ```
 
-Components are looked up by name and version in `$CAPSID_RECIPES_PATH`, `./recipes`,
-`./capsid-hub/recipes` and `../capsid-hub/recipes`. Because all conda packages share one
+Components are looked up by name and version in `$CAPSIDEO_RECIPES_PATH`, `./recipes`,
+`./hub/recipes` and `../hub/recipes`. Because all conda packages share one
 environment, their versions must be mutually compatible (for example samtools and bcftools of the
 same htslib release). Stacks support `pixi-conda` and `uv-pypi` components.
 
 ---
 
-## 9. Publish to Capsid Hub
+## 9. Publish to Capsideo Hub
 
 ```bash
-capsid submit recipes/samtools/1.25/recipe.yaml          # fork + branch + pull request via gh
-capsid submit recipes/samtools/1.25/recipe.yaml --web    # pre-filled issue in the browser
+capsideo submit recipes/samtools/1.25/recipe.yaml          # fork + branch + pull request via gh
+capsideo submit recipes/samtools/1.25/recipe.yaml --web    # pre-filled issue in the browser
 ```
 
 The hub CI lints, builds and tests the recipe on the pull request; after merge it publishes a signed
 multi-architecture image. See the
-[Capsid Hub contribution guide](https://github.com/LaBiOmicS/capsid-hub/blob/main/CONTRIBUTING.md).
+[Capsideo Hub contribution guide](https://github.com/capsideo/hub/blob/main/CONTRIBUTING.md).

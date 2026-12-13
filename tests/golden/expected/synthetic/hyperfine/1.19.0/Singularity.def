@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/hyperfine:1.19.0
+From: ghcr.io/capsideo/hyperfine:1.19.0
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)
@@ -15,4 +15,4 @@ From: ghcr.io/labiomics/capsid/hyperfine:1.19.0
     exec hyperfine "$@"
 
 %test
-    hyperfine --version && [ "$CAPSID_RANDOM_SEED" = 42 ] && cat input.txt > out.txt
+    hyperfine --version && [ "$CAPSIDEO_RANDOM_SEED" = 42 ] && cat input.txt > out.txt

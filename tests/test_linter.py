@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from capsid.linter import lint_path, lint_recipe, lint_stack
+from capsideo.linter import lint_path, lint_recipe, lint_stack
 
 GOOD = {
     "name": "fastp",
@@ -187,7 +187,7 @@ STACK = {
 
 def test_stack_rules(tmp_path, monkeypatch):
     write_recipe(tmp_path, GOOD)
-    monkeypatch.setenv("CAPSID_RECIPES_PATH", str(tmp_path / "recipes"))
+    monkeypatch.setenv("CAPSIDEO_RECIPES_PATH", str(tmp_path / "recipes"))
     monkeypatch.chdir(tmp_path)
 
     good = _stack(tmp_path, STACK, lock=PIXI_LOCK)
@@ -220,3 +220,21 @@ def test_stack_rules(tmp_path, monkeypatch):
     renamed = _stack(tmp_path, {**STACK, "name": "other"})
     renamed.rename(tmp_path / "stacks" / "wrong.yaml")
     assert "E003_NAME_PATH_MISMATCH" in codes(lint_stack(tmp_path / "stacks" / "wrong.yaml"))
+
+
+@pytest.mark.parametrize(
+    ("pinned", "locked", "stale"),
+    [
+        ("pynxtools-spm==0.5.2", "pynxtools-spm==0.5.2 \\\n", False),
+        ("pynxtools-spm==0.5.2", "pynxtools_spm==0.5.2 \\\n", False),
+        ("Foo.Bar==1.0", "foo-bar==1.0 \\\n", False),
+        ("pynxtools-spm==0.5.2", "pynxtools-spm==0.5.1 \\\npynxtools==0.5.2 \\\n", True),
+    ],
+)
+def test_requirements_lock_names_are_normalised(pinned, locked, stale):
+    """Hyphenated names must match (re.escape escapes '-', which once broke the pattern)."""
+    from capsideo.linter import _check_requirements_lock, _Issues
+
+    issues = _Issues(Path("recipe.yaml"))
+    _check_requirements_lock(locked, [pinned], issues)
+    assert any(i.rule == "E016_STALE_LOCKFILE" for i in issues) is stale

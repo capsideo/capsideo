@@ -1,12 +1,12 @@
 // Nextflow DSL2 Module for minimap2 v2.28
-// Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+// Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 process MINIMAP2 {
     tag "$meta.id"
     label 'process_medium'
 
     // Docker/Podman pull it directly; Apptainer/Singularity convert the same OCI image
-    container "ghcr.io/labiomics/capsid/minimap2:2.28"
+    container "ghcr.io/capsideo/minimap2:2.28"
 
     input:
     tuple val(meta), path(reads)

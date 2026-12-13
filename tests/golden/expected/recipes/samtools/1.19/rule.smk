@@ -1,5 +1,5 @@
 # Snakemake Rule for samtools v1.19
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule samtools:
     input:
@@ -13,7 +13,7 @@ rule samtools:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/samtools:1.19"
+        "docker://ghcr.io/capsideo/samtools:1.19"
     shell:
         """
         samtools \

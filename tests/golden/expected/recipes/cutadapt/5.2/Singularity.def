@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/cutadapt:5.2
+From: ghcr.io/capsideo/cutadapt:5.2
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)

@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/lz4:1.10.0
+From: ghcr.io/capsideo/lz4:1.10.0
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)

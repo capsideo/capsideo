@@ -2,8 +2,13 @@
 Unit tests for Nextflow, Snakemake, and SIF exporters.
 """
 
-from capsid.exporter import export_apptainer_def, export_nextflow_config, export_nextflow_process, export_snakemake_rule
-from capsid.models import BuildConfig, BuildType, Recipe, TestConfig
+from capsideo.exporter import (
+    export_apptainer_def,
+    export_nextflow_config,
+    export_nextflow_process,
+    export_snakemake_rule,
+)
+from capsideo.models import BuildConfig, BuildType, Recipe, TestConfig
 
 
 def get_sample_recipe() -> Recipe:
@@ -22,7 +27,7 @@ def test_export_nextflow_process():
 
     assert "process SAMTOOLS {" in nf
     assert "oras://" not in nf
-    assert "ghcr.io/labiomics/capsid/samtools:1.25" in nf
+    assert "ghcr.io/capsideo/samtools:1.25" in nf
     assert "versions.yml" in nf
     assert 'samtools: "1.25"' in nf
 
@@ -32,7 +37,7 @@ def test_export_snakemake_rule():
     smk = export_snakemake_rule(recipe)
 
     assert "rule samtools:" in smk
-    assert 'container:\n        "docker://ghcr.io/labiomics/capsid/samtools:1.25"' in smk
+    assert 'container:\n        "docker://ghcr.io/capsideo/samtools:1.25"' in smk
     assert "samtools \\" in smk
 
 
@@ -46,7 +51,7 @@ def test_export_nextflow_config():
     assert "docker {" in cfg
     assert "slurm {" in cfg
     assert "withName: 'SAMTOOLS' {" in cfg
-    assert "container     = 'ghcr.io/labiomics/capsid/samtools:1.25'" in cfg
+    assert "container     = 'ghcr.io/capsideo/samtools:1.25'" in cfg
 
 
 def test_export_apptainer_def():
@@ -54,5 +59,5 @@ def test_export_apptainer_def():
     app_def = export_apptainer_def(recipe)
 
     assert "Bootstrap: docker" in app_def
-    assert "From: ghcr.io/labiomics/capsid/samtools:1.25" in app_def
+    assert "From: ghcr.io/capsideo/samtools:1.25" in app_def
     assert "exec samtools" in app_def

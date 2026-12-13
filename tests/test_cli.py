@@ -1,10 +1,10 @@
 """
-Integration tests for Capsid CLI commands using Typer CliRunner.
+Integration tests for Capsideo CLI commands using Typer CliRunner.
 """
 
 from typer.testing import CliRunner
 
-from capsid.main import app
+from capsideo.main import app
 
 runner = CliRunner()
 
@@ -12,7 +12,7 @@ runner = CliRunner()
 def test_cli_help():
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    assert "Capsid" in result.output and "lint" in result.output
+    assert "Capsideo" in result.output and "lint" in result.output
     assert "build" in result.output
     assert "export" in result.output
     assert "lint" in result.output
@@ -47,7 +47,7 @@ def test_engine_version_matches_pyproject():
     import tomllib
     from pathlib import Path
 
-    from capsid.project import VERSION
+    from capsideo.project import VERSION
 
     pyproject = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
     assert pyproject["project"]["version"] == VERSION
@@ -56,9 +56,9 @@ def test_engine_version_matches_pyproject():
 def test_version_option():
     from typer.testing import CliRunner
 
-    from capsid.main import app
-    from capsid.project import VERSION
+    from capsideo.main import app
+    from capsideo.project import VERSION
 
     result = CliRunner().invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert result.stdout.strip() == f"capsid {VERSION}"
+    assert result.stdout.strip() == f"capsideo {VERSION}"

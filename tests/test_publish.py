@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from capsid.builders.runner import publish_command
+from capsideo.builders.runner import publish_command
 
 
 def test_docker_publish_is_multiarch_and_reproducible():

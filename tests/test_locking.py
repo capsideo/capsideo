@@ -5,10 +5,10 @@ Tests for lockfile support and apt snapshot pinning.
 import pytest
 from pydantic import ValidationError
 
-from capsid.builders.dockerfile_gen import DEFAULT_APT_SNAPSHOT, generate_dockerfile
-from capsid.linter import lint_recipe
-from capsid.locking import attach_lockfiles, conda_spec_to_pixi, lock_paths, pixi_manifest
-from capsid.models import BuildConfig, BuildType, Platform, Recipe, StackRecipe, TestConfig
+from capsideo.builders.dockerfile_gen import DEFAULT_APT_SNAPSHOT, generate_dockerfile
+from capsideo.linter import lint_recipe
+from capsideo.locking import attach_lockfiles, conda_spec_to_pixi, lock_paths, pixi_manifest
+from capsideo.models import BuildConfig, BuildType, Platform, Recipe, StackRecipe, TestConfig
 
 
 def _pixi(**kw):

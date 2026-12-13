@@ -1,7 +1,7 @@
 # Workflow integration
 
-Capsid images are ordinary OCI images, so any workflow manager or container runtime can use them.
-Capsid also generates starting points for Nextflow, Snakemake and Apptainer.
+Capsideo images are ordinary OCI images, so any workflow manager or container runtime can use them.
+Capsideo also generates starting points for Nextflow, Snakemake and Apptainer.
 
 - [Image references](#image-references)
 - [Nextflow](#nextflow)
@@ -16,14 +16,14 @@ Capsid also generates starting points for Nextflow, Snakemake and Apptainer.
 ## Image references
 
 ```
-ghcr.io/labiomics/capsid/<tool>:<version>          # recipes
-ghcr.io/labiomics/capsid/<stack>:<version>         # stacks
-ghcr.io/labiomics/capsid/<tool>@sha256:<digest>    # immutable reference
+ghcr.io/capsideo/<tool>:<version>          # recipes
+ghcr.io/capsideo/<stack>:<version>         # stacks
+ghcr.io/capsideo/<tool>@sha256:<digest>    # immutable reference
 ```
 
 Every reference is a multi-architecture index (`linux/amd64`, and `linux/arm64` when the recipe
 supports it); the runtime picks the right one automatically. For published pipelines, prefer
-digests: a tag can be republished, a digest cannot. `catalog.json` in Capsid Hub lists the
+digests: a tag can be republished, a digest cannot. `catalog.json` in Capsideo Hub lists the
 references of every version.
 
 ## Nextflow
@@ -31,8 +31,8 @@ references of every version.
 Generate a module and a configuration:
 
 ```bash
-capsid export nextflow samtools@1.25 -o modules/local/samtools.nf
-capsid export config --target samtools@1.25 -o nextflow.config
+capsideo export nextflow samtools@1.25 -o modules/local/samtools.nf
+capsideo export config --target samtools@1.25 -o nextflow.config
 ```
 
 The module is an nf-core-style DSL2 process: input `tuple val(meta), path(reads)`, a `container`
@@ -63,20 +63,20 @@ Without the generated files, it is enough to set the image in your own configura
 ```groovy
 process {
     withName: 'SAMTOOLS_SORT|SAMTOOLS_INDEX' {
-        container = 'ghcr.io/labiomics/capsid/samtools:1.25'
+        container = 'ghcr.io/capsideo/samtools:1.25'
     }
 }
 ```
 
-Every image also contains its module at `/etc/capsid/module.nf`.
+Every image also contains its module at `/etc/capsideo/module.nf`.
 
 ## Snakemake
 
 ```bash
-capsid export snakemake bwa@0.7.19 -o rules/bwa.smk
+capsideo export snakemake bwa@0.7.19 -o rules/bwa.smk
 ```
 
-The rule uses `container: "docker://ghcr.io/labiomics/capsid/bwa:0.7.19"`. Snakemake runs containers
+The rule uses `container: "docker://ghcr.io/capsideo/bwa:0.7.19"`. Snakemake runs containers
 through Apptainer/Singularity:
 
 ```bash
@@ -86,24 +86,24 @@ snakemake --sdm apptainer --apptainer-args "-B /scratch"  # extra binds
 ```
 
 As with Nextflow, edit the rule's `input`, `output` and `shell` for your step. Every image contains
-its rule at `/etc/capsid/rule.smk`.
+its rule at `/etc/capsideo/rule.smk`.
 
 ## Apptainer and Singularity
 
 Run directly from the registry (Apptainer converts and caches the image):
 
 ```bash
-apptainer exec docker://ghcr.io/labiomics/capsid/samtools:1.25 samtools --version
+apptainer exec docker://ghcr.io/capsideo/samtools:1.25 samtools --version
 ```
 
 or convert once and copy the SIF file to the cluster:
 
 ```bash
-apptainer pull samtools-1.25.sif docker://ghcr.io/labiomics/capsid/samtools:1.25
+apptainer pull samtools-1.25.sif docker://ghcr.io/capsideo/samtools:1.25
 apptainer exec --cleanenv -B /scratch samtools-1.25.sif samtools --version
 ```
 
-`capsid build --apptainer` produces the SIF from a local build, and `capsid export def` writes a
+`capsideo build --apptainer` produces the SIF from a local build, and `capsideo export def` writes a
 definition file (`Bootstrap: docker`) with a `%test` section taken from the recipe, for sites that
 build SIF images from definition files.
 
@@ -113,15 +113,15 @@ UID because the tool trees are world-readable and caches go to `/tmp`.
 ## HPC clusters
 
 - Images are single-node. MPI-enabled tools would need the host MPI ABI and are not a target of
-  Capsid recipes today.
+  Capsideo recipes today.
 - `/scratch`, `/data`, `/work`, `/lustre` and `/shared` exist in every image, so `-B /scratch` works
   even when the runtime cannot create mount points (read-only images, `--containall`).
 - For clusters without internet access, pull the SIF files on a login node, or mirror the images to an
-  internal registry: `skopeo copy --all docker://ghcr.io/labiomics/capsid/samtools:1.25 docker://registry.example.org/capsid/samtools:1.25`.
+  internal registry: `skopeo copy --all docker://ghcr.io/capsideo/samtools:1.25 docker://registry.example.org/capsideo/samtools:1.25`.
   `--all` copies every architecture and preserves the digest, so the image can still be verified
   against the signatures in the original registry.
 - Test a pulled image on the cluster with the recipe's own test:
-  `capsid test recipes/samtools/1.25/recipe.yaml --engine apptainer --sif samtools-1.25.sif`.
+  `capsideo test recipes/samtools/1.25/recipe.yaml --engine apptainer --sif samtools-1.25.sif`.
 
 ## Kubernetes and cloud batch
 
@@ -146,7 +146,7 @@ intermediate files between containers:
 
 ```groovy
 process CALL_VARIANTS {
-    container 'ghcr.io/labiomics/capsid/variant-calling-stack:1.0.0'
+    container 'ghcr.io/capsideo/variant-calling-stack:1.0.0'
     // ...
     script:
     """

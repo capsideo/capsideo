@@ -8,7 +8,7 @@ build:
   source: https://github.com/sharkdp/hyperfine/archive/refs/tags/v1.19.0.tar.gz
   sha256: d1c782a54b9ebcdc1dedf8356a25ee11e11099a664a7d9413fdd3742138fa140
 test:
-  command: hyperfine --version && [ "$CAPSID_RANDOM_SEED" = 42 ] && cat input.txt > out.txt
+  command: hyperfine --version && [ "$CAPSIDEO_RANDOM_SEED" = 42 ] && cat input.txt > out.txt
   expected_output: "hyperfine 1.19.0"
   files:
     input.txt: "hello\n"

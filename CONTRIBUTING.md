@@ -1,11 +1,11 @@
-# Contributing to Capsid
+# Contributing to Capsideo
 
-Thank you for helping improve Capsid. This repository contains the engine (the `capsid` CLI). To
-package a tool, contribute a recipe to [Capsid Hub](https://github.com/LaBiOmicS/capsid-hub) instead.
+Thank you for helping improve Capsideo. This repository contains the engine (the `capsideo` CLI). To
+package a tool, contribute a recipe to [Capsideo Hub](https://github.com/capsideo/hub) instead.
 
 ## Reporting bugs and proposing changes
 
-- **Bugs:** open an issue with the Capsid version (`capsid --version`), the command, the recipe (or a
+- **Bugs:** open an issue with the Capsideo version (`capsideo --version`), the command, the recipe (or a
   minimal one that reproduces the problem) and the full output.
 - **Features and format changes:** open an issue first to discuss the design, especially for changes
   to the recipe format, which affect every recipe in the hub.

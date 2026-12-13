@@ -1,0 +1,46 @@
+// Nextflow DSL2 Module for {{ recipe.name }} v{{ recipe.version }}
+// Generated automatically by Capsideo Engine ({{ engine_url }})
+
+process {{ proc_name }} {
+    tag "$meta.id"
+    label 'process_medium'
+
+    // Docker/Podman pull it directly; Apptainer/Singularity convert the same OCI image
+    container "{{ registry_prefix }}/{{ recipe.name }}:{{ recipe.version }}"
+
+    input:
+    tuple val(meta), path(reads)
+
+    output:
+    tuple val(meta), path("*.out"), emit: results
+    path "versions.yml"           , emit: versions
+
+    when:
+    task.ext.when == null || task.ext.when
+
+    script:
+    def args = task.ext.args ?: ''
+    def prefix = task.ext.prefix ?: "${meta.id}"
+    """
+    # Execute {{ tool_cmd }}
+    {{ tool_cmd }} \
+        $args \
+        $reads > "${prefix}.out"
+
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        {{ recipe.name }}: "{{ recipe.version }}"
+        container_engine: "${workflow.containerEngine}"
+    END_VERSIONS
+    """
+
+    stub:
+    def prefix = task.ext.prefix ?: "${meta.id}"
+    """
+    touch "${prefix}.out"
+    cat <<-END_VERSIONS > versions.yml
+    "${task.process}":
+        {{ recipe.name }}: "{{ recipe.version }}"
+    END_VERSIONS
+    """
+}

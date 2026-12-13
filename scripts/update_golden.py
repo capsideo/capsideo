@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Golden tests: the exact Dockerfiles, workflow exports, catalog and schemas that Capsid must
+Golden tests: the exact Dockerfiles, workflow exports, catalog and schemas that Capsideo must
 produce for a fixed set of recipes. Any change to the output shows up as a reviewable diff.
 
     tests/golden/inputs/recipes/<tool>/<version>/{recipe.yaml, pixi.lock | requirements.lock}
@@ -12,7 +12,7 @@ produce for a fixed set of recipes. Any change to the output shows up as a revie
     tests/golden/expected/{catalog.json, nextflow.config}
     tests/golden/expected/schema/{recipe,stack}.schema.json  (also published in the hub)
 
-    python scripts/update_golden.py --hub ../capsid-hub   # copy inputs from the hub, regenerate
+    python scripts/update_golden.py --hub ../hub   # copy inputs from the hub, regenerate
     python scripts/update_golden.py                       # regenerate expected from current inputs
     python scripts/update_golden.py --check               # exit 1 if expected/ is stale
 
@@ -38,16 +38,16 @@ LOCK_SUFFIXES = ("pixi.lock", "requirements.lock")
 
 
 def _load_recipe(path: Path):
-    from capsid.locking import attach_lockfiles
-    from capsid.models import Recipe
+    from capsideo.locking import attach_lockfiles
+    from capsideo.models import Recipe
 
     recipe = Recipe.model_validate(yaml.safe_load(path.read_text()))
     return attach_lockfiles(recipe, path)
 
 
 def _render_recipe(path: Path, base: str, out: dict[str, str]) -> None:
-    from capsid.builders.dockerfile_gen import generate_dockerfile
-    from capsid.exporter import (
+    from capsideo.builders.dockerfile_gen import generate_dockerfile
+    from capsideo.exporter import (
         export_apptainer_def,
         export_nextflow_config,
         export_nextflow_process,
@@ -64,11 +64,11 @@ def _render_recipe(path: Path, base: str, out: dict[str, str]) -> None:
 
 def render_all(inputs: Path = INPUTS) -> dict[str, str]:
     """Every expected file, keyed by its path relative to expected/."""
-    from capsid.builders.stack_builder import generate_stack_dockerfile
-    from capsid.catalog import build_catalog_dict, scan_recipes
-    from capsid.exporter import export_nextflow_config
-    from capsid.locking import attach_lockfiles
-    from capsid.models import StackRecipe
+    from capsideo.builders.stack_builder import generate_stack_dockerfile
+    from capsideo.catalog import build_catalog_dict, scan_recipes
+    from capsideo.exporter import export_nextflow_config
+    from capsideo.locking import attach_lockfiles
+    from capsideo.models import StackRecipe
 
     out: dict[str, str] = {}
     recipes_dir = inputs / "recipes"
@@ -88,7 +88,7 @@ def render_all(inputs: Path = INPUTS) -> dict[str, str]:
         out[f"stacks/{stack.name}/Dockerfile"] = generate_stack_dockerfile(stack, comps)
 
     out["nextflow.config"] = export_nextflow_config()
-    from capsid.schema import dumps, schemas
+    from capsideo.schema import dumps, schemas
 
     for name, sch in schemas().items():
         out[f"schema/{name}"] = dumps(sch)
@@ -113,7 +113,7 @@ def copy_inputs(hub: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--hub", type=Path, help="capsid-hub checkout to copy inputs from")
+    ap.add_argument("--hub", type=Path, help="hub checkout to copy inputs from")
     ap.add_argument("--check", action="store_true", help="only compare; exit 1 if stale")
     args = ap.parse_args()
 

@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/fastp:1.4.0
+From: ghcr.io/capsideo/fastp:1.4.0
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)

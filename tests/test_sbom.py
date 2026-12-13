@@ -1,7 +1,7 @@
 """Embedded SPDX SBOM: locked closure, checksums, purls, determinism."""
 
-from capsid.models import Recipe
-from capsid.sbom import conda_lock_packages, generate_spdx_sbom, pypi_lock_packages
+from capsideo.models import Recipe
+from capsideo.sbom import conda_lock_packages, generate_spdx_sbom, pypi_lock_packages
 
 PIXI_LOCK = """version: 7
 packages:

@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/bwa:0.7.19
+From: ghcr.io/capsideo/bwa:0.7.19
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)

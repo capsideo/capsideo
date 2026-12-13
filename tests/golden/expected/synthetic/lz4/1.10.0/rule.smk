@@ -1,5 +1,5 @@
 # Snakemake Rule for lz4 v1.10.0
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule lz4:
     input:
@@ -13,7 +13,7 @@ rule lz4:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/lz4:1.10.0"
+        "docker://ghcr.io/capsideo/lz4:1.10.0"
     shell:
         """
         lz4 \

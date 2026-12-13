@@ -1,12 +1,12 @@
 // Nextflow DSL2 Module for samtools v1.25
-// Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+// Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 process SAMTOOLS {
     tag "$meta.id"
     label 'process_medium'
 
     // Docker/Podman pull it directly; Apptainer/Singularity convert the same OCI image
-    container "ghcr.io/labiomics/capsid/samtools:1.25"
+    container "ghcr.io/capsideo/samtools:1.25"
 
     input:
     tuple val(meta), path(reads)

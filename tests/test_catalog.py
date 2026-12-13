@@ -2,8 +2,8 @@
 Unit tests for catalog generator.
 """
 
-from capsid.catalog import build_catalog_dict
-from capsid.models import BuildConfig, BuildType, Recipe, TestConfig
+from capsideo.catalog import build_catalog_dict
+from capsideo.models import BuildConfig, BuildType, Recipe, TestConfig
 
 
 def test_build_catalog_dict():

@@ -1,12 +1,12 @@
 // Nextflow DSL2 Module for multiqc v1.25.1
-// Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+// Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 process MULTIQC {
     tag "$meta.id"
     label 'process_medium'
 
     // Docker/Podman pull it directly; Apptainer/Singularity convert the same OCI image
-    container "ghcr.io/labiomics/capsid/multiqc:1.25.1"
+    container "ghcr.io/capsideo/multiqc:1.25.1"
 
     input:
     tuple val(meta), path(reads)

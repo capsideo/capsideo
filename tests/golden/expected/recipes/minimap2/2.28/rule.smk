@@ -1,5 +1,5 @@
 # Snakemake Rule for minimap2 v2.28
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule minimap2:
     input:
@@ -13,7 +13,7 @@ rule minimap2:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/minimap2:2.28"
+        "docker://ghcr.io/capsideo/minimap2:2.28"
     shell:
         """
         minimap2 \

@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from capsid.scaffolders import bioconda
+from capsideo.scaffolders import bioconda
 
 META = """{% set name = "MitoSAlt" %}
 {% set version = '1.1.2' %}

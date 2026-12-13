@@ -1,7 +1,7 @@
-"""Capsid robot: never overwrites existing recipes; cleans up rejected ones."""
+"""Capsideo robot: never overwrites existing recipes; cleans up rejected ones."""
 
-import capsid.bot as bot
-from capsid.models import BuildConfig, Recipe, TestConfig
+import capsideo.bot as bot
+from capsideo.models import BuildConfig, Recipe, TestConfig
 
 
 def _fake(monkeypatch, test_command="seqkit version"):

@@ -46,7 +46,7 @@ jobs:
         if: steps.bump.outputs.changed == 'true'
         run: |
           for r in tests/smoke/*/recipe.yaml; do
-            uv run capsid build "$r" --tag "capsid-smoke/$(basename "$(dirname "$r")"):ci"
+            uv run capsideo build "$r" --tag "capsideo-smoke/$(basename "$(dirname "$r")"):ci"
           done
 
       - name: Open pull request
@@ -56,7 +56,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: bot/bump-pins
           delete-branch: true
-          add-paths: src/capsid/builders/dockerfile_gen.py
+          add-paths: src/capsideo/builders/dockerfile_gen.py
           commit-message: "chore(pins): refresh base-image digests and apt snapshot"
           title: "chore(pins): refresh base-image digests and apt snapshot"
           body-path: ${{ runner.temp }}/pr-body.md

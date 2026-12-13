@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/samtools:1.19
+From: ghcr.io/capsideo/samtools:1.19
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)

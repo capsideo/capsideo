@@ -1,5 +1,5 @@
 # Snakemake Rule for fastp v1.4.0
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule fastp:
     input:
@@ -13,7 +13,7 @@ rule fastp:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/fastp:1.4.0"
+        "docker://ghcr.io/capsideo/fastp:1.4.0"
     shell:
         """
         fastp \

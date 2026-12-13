@@ -1,5 +1,5 @@
 # Snakemake Rule for seqkit-bin v2.8.2
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule seqkit_bin:
     input:
@@ -13,7 +13,7 @@ rule seqkit_bin:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/seqkit-bin:2.8.2"
+        "docker://ghcr.io/capsideo/seqkit-bin:2.8.2"
     shell:
         """
         seqkit-bin \

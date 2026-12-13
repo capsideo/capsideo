@@ -1,12 +1,12 @@
 # Security
 
-This page covers how Capsid images are hardened, how recipes are checked, and how published images
+This page covers how Capsideo images are hardened, how recipes are checked, and how published images
 can be verified. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 
 - [Image hardening](#image-hardening)
 - [Build-time integrity](#build-time-integrity)
 - [Recipe linter](#recipe-linter)
-- [Capsid Hub pipeline](#capsid-hub-pipeline)
+- [Capsideo Hub pipeline](#hub-pipeline)
 - [Verifying a published image](#verifying-a-published-image)
 - [Scanning for vulnerabilities](#scanning-for-vulnerabilities)
 
@@ -22,7 +22,7 @@ can be verified. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
 | Minimal runtime packages | `tini`, `bash`, `ca-certificates` and the recipe's `dependencies.run`, installed with `--no-install-recommends`. |
 | `tini` as PID 1 | Correct signal forwarding and zombie reaping. |
 | No secrets in images | Builds use no credentials; downloads are public URLs verified by checksum. |
-| Embedded SBOM | `/etc/capsid/sbom.spdx.json` lists every locked package with its checksum and purl. |
+| Embedded SBOM | `/etc/capsideo/sbom.spdx.json` lists every locked package with its checksum and purl. |
 
 Run images with the usual additional restrictions where your platform allows it, for example
 `docker run --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp ...`.
@@ -45,7 +45,7 @@ Run images with the usual additional restrictions where your platform allows it,
 
 ## Recipe linter
 
-`capsid lint` checks recipes and stacks before anything is built. **Errors** fail the command (and
+`capsideo lint` checks recipes and stacks before anything is built. **Errors** fail the command (and
 the hub CI); **warnings** are reported but do not fail it, unless `--strict` is given.
 
 ### Errors
@@ -97,16 +97,16 @@ the hub CI); **warnings** are reported but do not fail it, unless `--strict` is 
 Run the linter on everything:
 
 ```bash
-capsid lint recipes/                      # recipes
-capsid lint .                             # recipes and stacks
-capsid lint . --catalog catalog.json      # plus W040 for already-published versions
+capsideo lint recipes/                      # recipes
+capsideo lint .                             # recipes and stacks
+capsideo lint . --catalog catalog.json      # plus W040 for already-published versions
 ```
 
 The linter is a safety net, not a sandbox. The hub's real protection against a malicious recipe is
 that untrusted recipes are only built in jobs without write permissions, and that publication happens
 after human review and merge.
 
-## Capsid Hub pipeline
+## Capsideo Hub pipeline
 
 | Workflow | Trigger | Token permissions | What runs |
 | :--- | :--- | :--- | :--- |
@@ -117,7 +117,7 @@ after human review and merge.
 
 Further measures:
 
-- Workflows install the Capsid engine from a fixed commit (`CAPSID_REF`), not from a branch.
+- Workflows install the Capsideo engine from a fixed commit (`CAPSIDEO_REF`), not from a branch.
 - Every GitHub Action is pinned by commit SHA; Dependabot proposes updates.
 - Values from issues and pull requests reach shell steps only through environment variables, and file
   paths are validated against a strict pattern before use.
@@ -130,22 +130,22 @@ certificate is issued to the hub's publish workflow through GitHub's OIDC provid
 public Rekor transparency log.
 
 ```bash
-IMAGE=ghcr.io/labiomics/capsid/samtools:1.25
+IMAGE=ghcr.io/capsideo/samtools:1.25
 
-# Signature: made by the publish workflow of LaBiOmicS/capsid-hub
+# Signature: made by the publish workflow of capsideo/hub
 cosign verify "$IMAGE" \
-  --certificate-identity-regexp '^https://github.com/LaBiOmicS/capsid-hub/\.github/workflows/publish-release\.yaml@' \
+  --certificate-identity-regexp '^https://github.com/capsideo/hub/\.github/workflows/publish-release\.yaml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # SBOM attestation (SPDX, scanned from the pushed image).
 # The hub signs with Cosign 2; Cosign 3 needs --new-bundle-format=false to find this attestation.
 cosign verify-attestation --new-bundle-format=false --type spdxjson "$IMAGE" \
-  --certificate-identity-regexp '^https://github.com/LaBiOmicS/capsid-hub/\.github/workflows/publish-release\.yaml@' \
+  --certificate-identity-regexp '^https://github.com/capsideo/hub/\.github/workflows/publish-release\.yaml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   | jq -r .payload | base64 -d | jq '.predicate.packages | length'
 
 # SLSA build provenance
-gh attestation verify "oci://$IMAGE" --repo LaBiOmicS/capsid-hub
+gh attestation verify "oci://$IMAGE" --repo capsideo/hub
 ```
 
 For pipelines, reference images by digest (`…/samtools@sha256:…`) after verifying them once; a tag
@@ -160,12 +160,12 @@ the same identity and issuer.
 The embedded and attested SBOMs can be scanned without pulling the full image:
 
 ```bash
-docker run --rm ghcr.io/labiomics/capsid/samtools:1.25 cat /etc/capsid/sbom.spdx.json > sbom.json
+docker run --rm ghcr.io/capsideo/samtools:1.25 cat /etc/capsideo/sbom.spdx.json > sbom.json
 grype sbom:sbom.json
 # or scan the image directly
-trivy image ghcr.io/labiomics/capsid/samtools:1.25
+trivy image ghcr.io/capsideo/samtools:1.25
 ```
 
 Fixes reach images in two ways: a new recipe version (new tool or dependency versions), or a
-republish of an existing version after Capsid's weekly pin update (newer base images and apt
+republish of an existing version after Capsideo's weekly pin update (newer base images and apt
 snapshot).

@@ -1,5 +1,5 @@
 # Snakemake Rule for multiqc v1.25.1
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule multiqc:
     input:
@@ -13,7 +13,7 @@ rule multiqc:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/multiqc:1.25.1"
+        "docker://ghcr.io/capsideo/multiqc:1.25.1"
     shell:
         """
         multiqc \

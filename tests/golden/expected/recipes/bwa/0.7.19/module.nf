@@ -1,12 +1,12 @@
 // Nextflow DSL2 Module for bwa v0.7.19
-// Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+// Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 process BWA {
     tag "$meta.id"
     label 'process_medium'
 
     // Docker/Podman pull it directly; Apptainer/Singularity convert the same OCI image
-    container "ghcr.io/labiomics/capsid/bwa:0.7.19"
+    container "ghcr.io/capsideo/bwa:0.7.19"
 
     input:
     tuple val(meta), path(reads)

@@ -1,5 +1,5 @@
 # Snakemake Rule for cutadapt v5.2
-# Generated automatically by Capsid Engine (https://github.com/LaBiOmicS/capsid)
+# Generated automatically by Capsideo Engine (https://github.com/capsideo/capsideo)
 
 rule cutadapt:
     input:
@@ -13,7 +13,7 @@ rule cutadapt:
         mem_mb = 8000,
         time = "02:00:00"
     container:
-        "docker://ghcr.io/labiomics/capsid/cutadapt:5.2"
+        "docker://ghcr.io/capsideo/cutadapt:5.2"
     shell:
         """
         cutadapt \

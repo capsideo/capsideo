@@ -1,7 +1,7 @@
 # Image design
 
-This page describes what a Capsid image contains and why. Everything here is produced by the
-templates in `src/capsid/templates/dockerfile/`; use `capsid dockerfile <recipe>` to see the exact
+This page describes what a Capsideo image contains and why. Everything here is produced by the
+templates in `src/capsideo/templates/dockerfile/`; use `capsideo dockerfile <recipe>` to see the exact
 Dockerfile for a recipe.
 
 - [Build stages](#build-stages)
@@ -83,7 +83,7 @@ needs them, add the Debian packages to `dependencies.run`.
 | `/opt/conda-env` | Symbolic link to the conda environment. |
 | `/opt/venv` | Python virtual environment (`uv-pypi` and stacks). |
 | `/opt/<name>` | Install prefix of source and binary builds (`build.install_prefix`). |
-| `/etc/capsid/` | Embedded metadata; see [Embedded metadata](#embedded-metadata). |
+| `/etc/capsideo/` | Embedded metadata; see [Embedded metadata](#embedded-metadata). |
 | `/home/bio` | Home and default working directory of user `bio`. |
 | `/scratch`, `/data`, `/work`, `/lustre`, `/shared` | Empty mount points common on HPC systems, mode `1777`, so bind mounts work without creating directories on read-only images. |
 | `/tmp` | Mode `1777`; also used for caches (see [Environment](#environment)). |
@@ -118,7 +118,7 @@ The cache variables send caches to `/tmp`, which is writable for every UID, so t
 caches (Numba, Matplotlib, Python bytecode) work under Apptainer, read-only root filesystems and
 arbitrary `--user` values. Variables from `build.env` are added to the same instruction.
 
-`PATH` is also written to `/etc/profile.d/capsid.sh` (login shells) and `/etc/environment` (PAM
+`PATH` is also written to `/etc/profile.d/capsideo.sh` (login shells) and `/etc/environment` (PAM
 sessions), because some HPC launchers start a login shell or clear the environment
 (`apptainer exec --cleanenv`).
 
@@ -140,7 +140,7 @@ the command directly, which is also fine.
 
 ## Embedded metadata
 
-Every image carries a self-description under `/etc/capsid/`:
+Every image carries a self-description under `/etc/capsideo/`:
 
 | File | Contents |
 | :--- | :--- |
@@ -154,8 +154,8 @@ Every image carries a self-description under `/etc/capsid/`:
 Read them from any copy of the image, even without the original repository:
 
 ```bash
-docker run --rm ghcr.io/labiomics/capsid/samtools:1.25 cat /etc/capsid/recipe.yaml
-apptainer exec samtools-1.25.sif cat /etc/capsid/sbom.spdx.json
+docker run --rm ghcr.io/capsideo/samtools:1.25 cat /etc/capsideo/recipe.yaml
+apptainer exec samtools-1.25.sif cat /etc/capsideo/sbom.spdx.json
 ```
 
 All files are generated from the recipe, with timestamps derived from `SOURCE_DATE_EPOCH`, so they do
@@ -171,18 +171,18 @@ not break reproducibility.
 | `org.opencontainers.image.url` | `homepage` |
 | `org.opencontainers.image.licenses` | `license` |
 | `org.opencontainers.image.vendor` | `LaBiOmicS, Universidade de Mogi das Cruzes (UMC)` |
-| `org.opencontainers.image.source` | `https://github.com/LaBiOmicS/capsid-hub` (GitHub Container Registry links the package to this repository) |
+| `org.opencontainers.image.source` | `https://github.com/capsideo/hub` (GitHub Container Registry links the package to this repository) |
 | `org.opencontainers.image.doi` | `doi`, if set |
-| `io.capsid.version` | Capsid version that generated the image |
-| `io.capsid.engine` | Build type |
-| `io.capsid.fair.*` | Paths of the embedded metadata files; EDAM topics and operations |
-| `io.capsid.hpc`, `io.capsid.orchestrators` | Supported runtimes and workflow managers |
-| `io.capsid.type`, `io.capsid.components` | Stacks only: `stack` and the list of `name@version` components |
+| `io.capsideo.version` | Capsideo version that generated the image |
+| `io.capsideo.engine` | Build type |
+| `io.capsideo.fair.*` | Paths of the embedded metadata files; EDAM topics and operations |
+| `io.capsideo.hpc`, `io.capsideo.orchestrators` | Supported runtimes and workflow managers |
+| `io.capsideo.type`, `io.capsideo.components` | Stacks only: `stack` and the list of `name@version` components |
 
 Plus every entry of the recipe's `labels`.
 
 ```bash
-docker inspect --format '{{json .Config.Labels}}' ghcr.io/labiomics/capsid/samtools:1.25
+docker inspect --format '{{json .Config.Labels}}' ghcr.io/capsideo/samtools:1.25
 ```
 
 ## Size
@@ -209,7 +209,7 @@ To reduce an image:
 ## Limitations
 
 - **Conda activation scripts are not run.** A few conda packages set environment variables in
-  `etc/conda/activate.d/` (for example `JAVA_HOME` or `GDAL_DATA`). Capsid sets `PATH` and
+  `etc/conda/activate.d/` (for example `JAVA_HOME` or `GDAL_DATA`). Capsideo sets `PATH` and
   `CONDA_PREFIX` but does not execute these scripts. If a tool needs such a variable, set it in
   `build.env`.
 - **Debian bookworm only.** Package names in `dependencies` are Debian bookworm names; a custom

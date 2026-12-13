@@ -1,5 +1,5 @@
 [project]
-name = "capsid"
+name = "capsideo"
 version = "0.1.0"
 description = "Reproducible, signed, multi-architecture container images for bioinformatics tools"
 readme = "README.md"
@@ -29,14 +29,14 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/LaBiOmicS/capsid"
-Documentation = "https://github.com/LaBiOmicS/capsid/tree/main/docs"
-Issues = "https://github.com/LaBiOmicS/capsid/issues"
-Changelog = "https://github.com/LaBiOmicS/capsid/blob/main/CHANGELOG.md"
-Recipes = "https://github.com/LaBiOmicS/capsid-hub"
+Homepage = "https://github.com/capsideo/capsideo"
+Documentation = "https://github.com/capsideo/capsideo/tree/main/docs"
+Issues = "https://github.com/capsideo/capsideo/issues"
+Changelog = "https://github.com/capsideo/capsideo/blob/main/CHANGELOG.md"
+Recipes = "https://github.com/capsideo/hub"
 
 [project.scripts]
-capsid = "capsid:main"
+capsideo = "capsideo:main"
 
 [build-system]
 requires = ["uv_build>=0.12.19,<0.13.0"]
@@ -68,7 +68,7 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 # Generated HTML/CSS/Markdown is kept as literal blocks
-"src/capsid/docs_gen.py" = ["E501"]
+"src/capsideo/docs_gen.py" = ["E501"]
 
 [tool.ruff.lint.flake8-bugbear]
 # Typer declares CLI parameters through default values
@@ -76,7 +76,7 @@ extend-immutable-calls = ["typer.Argument", "typer.Option"]
 
 [tool.mypy]
 python_version = "3.12"
-packages = ["capsid"]
+packages = ["capsideo"]
 mypy_path = "src"
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]

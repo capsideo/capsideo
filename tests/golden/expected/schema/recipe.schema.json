@@ -12,7 +12,7 @@
             }
           ],
           "default": null,
-          "description": "snapshot.debian.org timestamp (YYYYMMDDTHHMMSSZ) for apt packages; 'latest' disables the snapshot. Defaults to Capsid's pinned snapshot when base_image is not overridden",
+          "description": "snapshot.debian.org timestamp (YYYYMMDDTHHMMSSZ) for apt packages; 'latest' disables the snapshot. Defaults to Capsideo's pinned snapshot when base_image is not overridden",
           "pattern": "^(\\d{8}T\\d{6}Z|latest)$",
           "title": "Apt Snapshot"
         },
@@ -360,7 +360,7 @@
             }
           ],
           "default": null,
-          "description": "Exported as CAPSID_RANDOM_SEED and PYTHONHASHSEED for deterministic runs",
+          "description": "Exported as CAPSIDEO_RANDOM_SEED and PYTHONHASHSEED for deterministic runs",
           "title": "Random Seed"
         },
         "timeout": {
@@ -378,7 +378,7 @@
       "type": "object"
     }
   },
-  "$id": "https://raw.githubusercontent.com/LaBiOmicS/capsid-hub/main/schema/recipe.schema.json",
+  "$id": "https://raw.githubusercontent.com/capsideo/hub/main/schema/recipe.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "build": {
@@ -512,6 +512,6 @@
     "build",
     "test"
   ],
-  "title": "Capsid recipe (recipes/<tool>/<version>/recipe.yaml)",
+  "title": "Capsideo recipe (recipes/<tool>/<version>/recipe.yaml)",
   "type": "object"
 }

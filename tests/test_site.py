@@ -1,12 +1,12 @@
 """
-Tests for the hub website generator (capsid.site).
+Tests for the hub website generator (capsideo.site).
 """
 
 import json
 import re
 from pathlib import Path
 
-from capsid.site import build_site, conda_closure, icosahedron, load_hub
+from capsideo.site import build_site, conda_closure, icosahedron, load_hub
 
 PIXI_LOCK = """\
 version: 6
@@ -147,9 +147,9 @@ def test_image_page_usage_without_digest_uses_tag(tmp_path):
     out = tmp_path / "site"
     build_site(_hub(tmp_path), out, build_date="2026-01-01")
     html = (out / "tools/demo/1.0/index.html").read_text()
-    assert "ghcr.io/labiomics/capsid/demo:1.0" in html
+    assert "ghcr.io/capsideo/demo:1.0" in html
     assert "@sha256:" not in html
-    assert "capsid export nextflow demo@1.0" in html
+    assert "capsideo export nextflow demo@1.0" in html
     assert "Not resolved at compilation" in html
 
 
@@ -191,14 +191,14 @@ def test_comparison_page_from_results(tmp_path):
                 "measured_at": "2026-01-02T00:00:00Z",
                 "platform": "linux/amd64",
                 "scanner": {"image": "aquasec/trivy:0.75.0", "version": {"Version": "0.75.0"}},
-                "sources": {"capsid": "Capsid", "other": "Other"},
-                "bases": [{**img, "ref": "debian:bookworm-slim", "used_by": ["capsid"], "note": "runtime base"}],
+                "sources": {"capsideo": "Capsideo", "other": "Other"},
+                "bases": [{**img, "ref": "debian:bookworm-slim", "used_by": ["capsideo"], "note": "runtime base"}],
                 "results": [
-                    {"tool": "demo", "version": "1.0", "images": {"capsid": img, "other": other}},
+                    {"tool": "demo", "version": "1.0", "images": {"capsideo": img, "other": other}},
                     {
                         "tool": "tool1",
                         "version": "1.0",
-                        "images": {"capsid": img, "other": {"ref": "y", "error": "gone"}},
+                        "images": {"capsideo": img, "other": {"ref": "y", "error": "gone"}},
                     },
                 ],
             }
@@ -209,6 +209,6 @@ def test_comparison_page_from_results(tmp_path):
     html = (out / "compare/index.html").read_text()
     assert "measured on 2026-01-02" in html
     assert "not measured: gone" in html
-    assert '<th scope="row">Capsid</th><td class="num">2</td>' in html
+    assert '<th scope="row">Capsideo</th><td class="num">2</td>' in html
     assert "debian:bookworm-slim" in html
     assert '<th scope="row">Other</th><td class="num">1</td>' in html

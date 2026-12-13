@@ -1,8 +1,8 @@
 import hashlib
 from pathlib import Path
 
-from capsid.models import TestConfig
-from capsid.tester import _prepare_workdir, build_test_command, check_result
+from capsideo.models import TestConfig
+from capsideo.tester import _prepare_workdir, build_test_command, check_result
 
 
 def test_plain_test_runs_without_workdir_or_env():
@@ -22,7 +22,7 @@ def test_files_are_written_and_mounted_at_test(tmp_path):
         assert oct(wd.stat().st_mode)[-3:] == "777"
         cmd = build_test_command("podman", t, "img:1", None, wd)
         assert cmd[:3] == ["podman", "run", "--rm"]
-        assert cmd[3:5] == ["-e", "CAPSID_RANDOM_SEED=7"] and cmd[5:7] == ["-e", "PYTHONHASHSEED=7"]
+        assert cmd[3:5] == ["-e", "CAPSIDEO_RANDOM_SEED=7"] and cmd[5:7] == ["-e", "PYTHONHASHSEED=7"]
         assert ["-v", f"{wd}:/test", "-w", "/test"] == cmd[7:11]
         app = build_test_command("apptainer", t, "img:1", Path("t.sif"), wd)
         assert ["--bind", f"{wd}:/test", "--pwd", "/test"] == app[6:10] and "t.sif" in app
@@ -55,12 +55,10 @@ def test_timeout_default_and_validation():
 
 
 def test_apptainer_without_sif_uses_the_image():
-    from capsid.models import TestConfig
-    from capsid.tester import apptainer_source, build_test_command
+    from capsideo.models import TestConfig
+    from capsideo.tester import apptainer_source, build_test_command
 
-    assert (
-        apptainer_source("ghcr.io/labiomics/capsid/samtools:1.25") == "docker://ghcr.io/labiomics/capsid/samtools:1.25"
-    )
+    assert apptainer_source("ghcr.io/capsideo/samtools:1.25") == "docker://ghcr.io/capsideo/samtools:1.25"
     assert apptainer_source("localhost:5000/x:1") == "docker://localhost:5000/x:1"
     assert apptainer_source("samtools:1.25") == "docker-daemon:samtools:1.25"
     cmd = build_test_command("apptainer", TestConfig(command="samtools --help"), "samtools:1.25", None, None)

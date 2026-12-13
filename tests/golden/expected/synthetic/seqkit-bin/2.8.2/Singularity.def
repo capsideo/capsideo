@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: ghcr.io/labiomics/capsid/seqkit-bin:2.8.2
+From: ghcr.io/capsideo/seqkit-bin:2.8.2
 
 %labels
     Author LaBiOmicS, Universidade de Mogi das Cruzes (UMC)

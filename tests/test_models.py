@@ -1,10 +1,10 @@
 """
-Unit tests for Capsid data models.
+Unit tests for Capsideo data models.
 """
 
 import pytest
 
-from capsid.models import BuildConfig, BuildType, Recipe, TestConfig
+from capsideo.models import BuildConfig, BuildType, Recipe, TestConfig
 
 
 def test_recipe_model_validation():
@@ -43,8 +43,8 @@ def test_uv_pypi_recipe_model():
 
 
 def test_ro_crate_overlay_merges_into_root_and_adds_entities():
-    from capsid.models import BuildConfig, BuildType, Recipe, TestConfig
-    from capsid.ro_crate import generate_ro_crate
+    from capsideo.models import BuildConfig, BuildType, Recipe, TestConfig
+    from capsideo.ro_crate import generate_ro_crate
 
     def recipe(overlay):
         return Recipe(
@@ -76,7 +76,7 @@ def test_numeric_sha256_is_rejected_with_a_hint():
     import pytest
     from pydantic import ValidationError
 
-    from capsid.models import BuildConfig
+    from capsideo.models import BuildConfig
 
     with pytest.raises(ValidationError, match="quoted string"):
         BuildConfig(

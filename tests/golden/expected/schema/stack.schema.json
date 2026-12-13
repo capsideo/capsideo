@@ -100,7 +100,7 @@
             }
           ],
           "default": null,
-          "description": "Exported as CAPSID_RANDOM_SEED and PYTHONHASHSEED for deterministic runs",
+          "description": "Exported as CAPSIDEO_RANDOM_SEED and PYTHONHASHSEED for deterministic runs",
           "title": "Random Seed"
         },
         "timeout": {
@@ -118,7 +118,7 @@
       "type": "object"
     }
   },
-  "$id": "https://raw.githubusercontent.com/LaBiOmicS/capsid-hub/main/schema/stack.schema.json",
+  "$id": "https://raw.githubusercontent.com/capsideo/hub/main/schema/stack.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "apt_snapshot": {
@@ -177,6 +177,6 @@
     "components",
     "test"
   ],
-  "title": "Capsid stack (stacks/<name>.yaml)",
+  "title": "Capsideo stack (stacks/<name>.yaml)",
   "type": "object"
 }

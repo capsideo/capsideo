@@ -15,14 +15,14 @@ Usage:
   python3 scripts/compare_images.py benchmark.yaml --out results.json
 
 benchmark.yaml lists the comparisons:
-  sources: {capsid: "...", biocontainers: "...", staphb: "..."}   # human-readable source names
+  sources: {capsideo: "...", biocontainers: "...", staphb: "..."}   # human-readable source names
   bases:                                                         # optional: base images measured alone
-    - {ref: "debian:bookworm-slim", used_by: [capsid], note: "..."}
+    - {ref: "debian:bookworm-slim", used_by: [capsideo], note: "..."}
   tools:
     - tool: samtools
       version: "1.25"
       images:
-        capsid: ghcr.io/labiomics/capsid/samtools:1.25
+        capsideo: ghcr.io/capsideo/samtools:1.25
         biocontainers: quay.io/biocontainers/samtools:1.25--h9dcdb79_0
 
 Requires Docker (with buildx). Trivy runs from a pinned container image against the local Docker daemon,
