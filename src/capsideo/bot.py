@@ -4,6 +4,7 @@ Scans Bioconda's channel data (and BioContainers' Quay registry for the matching
 detects new tools and version upgrades, transforms them into hardened Capsideo recipes, and lints them.
 """
 
+import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -17,13 +18,26 @@ from rich.table import Table
 
 from capsideo.catalog import export_catalog
 from capsideo.linter import lint_recipe
-from capsideo.models import Platform, recipe_to_yaml
+from capsideo.models import Platform, Recipe, recipe_to_yaml
 from capsideo.scaffolders.bioconda import scaffold_from_bioconda
 
 console = Console()
 
 BIOCONDA_CHANNELDATA_URL = "https://conda.anaconda.org/bioconda/channeldata.json"
 QUAY_BIOCONTAINERS_URL = "https://quay.io/api/v1/repository/biocontainers"
+PYPI_JSON_URL = "https://pypi.org/pypi/{package}/json"
+
+
+def version_key(version: str) -> tuple[tuple[int, int | str], ...]:
+    """Order versions by their numeric parts ('2.10' > '2.9'); non-numeric parts sort after numbers."""
+    return tuple((0, int(p)) if p.isdigit() else (1, p) for p in re.split(r"[.\-+_]", str(version)) if p)
+
+
+def latest_local_recipe(recipes_dir: Path, name: str) -> Path | None:
+    """recipe.yaml of the newest version of a tool already in the hub."""
+    tool_dir = recipes_dir / name
+    versions = [d for d in tool_dir.iterdir() if (d / "recipe.yaml").is_file()] if tool_dir.is_dir() else []
+    return max(versions, key=lambda d: version_key(d.name)) / "recipe.yaml" if versions else None
 
 
 @dataclass
@@ -95,6 +109,16 @@ def fetch_upstream_candidates(
     """
     local_inventory = scan_local_inventory(recipes_dir)
     candidates: list[ToolCandidate] = []
+    # Tools whose newest recipe installs from PyPI (uv-pypi): their upstream is PyPI, not Bioconda
+    pypi_tools: dict[str, str] = {}
+    for name in local_inventory:
+        latest = latest_local_recipe(recipes_dir, name)
+        try:
+            build = (yaml.safe_load(latest.read_text()) or {}).get("build") or {} if latest else {}
+        except (OSError, yaml.YAMLError):
+            continue
+        if build.get("type") == "uv-pypi" and build.get("package"):
+            pypi_tools[name] = re.split(r"[=<>!~\[; ]", str(build["package"]), maxsplit=1)[0]
 
     cutoff_timestamp = time.time() - (days * 86400)
     console.print(f"[cyan]🔎 Fetching Bioconda channel data (looking back {days} days)...[/cyan]")
@@ -115,22 +139,28 @@ def fetch_upstream_candidates(
                         continue
 
                     ts = pkg_info.get("timestamp", 0)
-                    if not specific_tools and ts < cutoff_timestamp:
+                    local_versions = local_inventory.get(name_lower, set())
+                    # Tools already in the hub are always checked, however long ago upstream released:
+                    # the hub must offer the newest version of every tool it carries
+                    if not specific_tools and not local_versions and ts < cutoff_timestamp:
                         continue
+                    if name_lower in pypi_tools:
+                        continue  # built from PyPI: compared with PyPI below
 
                     subdirs = set(pkg_info.get("subdirs") or [])
                     if not subdirs & {"linux-64", "noarch"}:
                         continue  # no Linux build to install in an image
 
                     version = str(pkg_info.get("version", "latest"))
-                    local_versions = local_inventory.get(name_lower, set())
 
-                    # Skip if exact version already exists locally
+                    # Skip versions the hub already has, and anything older than its newest
                     if version in local_versions:
+                        continue
+                    curr_ver = max(local_versions, key=version_key) if local_versions else None
+                    if curr_ver and version_key(version) <= version_key(curr_ver):
                         continue
 
                     action = "UPGRADE" if local_versions else "NEW_TOOL"
-                    curr_ver = max(local_versions) if local_versions else None
 
                     candidates.append(
                         ToolCandidate(
@@ -148,13 +178,67 @@ def fetch_upstream_candidates(
     except Exception as e:  # noqa: BLE001 - best-effort scan of external data; reported, not fatal
         console.print(f"[yellow]Warning: Could not fetch bioconda channeldata.json: {e}[/yellow]")
 
-    # Sort candidates by timestamp (most recent first)
-    candidates.sort(key=lambda c: c.timestamp, reverse=True)
+    # 2. Tools built from PyPI: newest release on PyPI
+    with httpx.Client(timeout=20.0, headers={"User-Agent": "capsideo-robot/1.0"}) as client:
+        for name, package in sorted(pypi_tools.items()):
+            if specific_tools and name not in [t.lower() for t in specific_tools]:
+                continue
+            try:
+                resp = client.get(PYPI_JSON_URL.format(package=package))
+                info = resp.json().get("info", {}) if resp.status_code == 200 else {}
+            except Exception as e:  # noqa: BLE001 - one unreachable package must not stop the scan
+                console.print(f"[yellow]Warning: PyPI lookup failed for {package}: {e}[/yellow]")
+                continue
+            version = str(info.get("version") or "")
+            local_versions = local_inventory[name]
+            curr_ver = max(local_versions, key=version_key)
+            if not version or version in local_versions or version_key(version) <= version_key(curr_ver):
+                continue
+            candidates.append(
+                ToolCandidate(
+                    name=name,
+                    version=version,
+                    summary=info.get("summary") or "",
+                    license=str(info.get("license") or "UNKNOWN")[:50],
+                    homepage=info.get("home_page") or "",
+                    timestamp=time.time(),
+                    action="UPGRADE",
+                    current_local_version=curr_ver,
+                    engine_selected="uv-pypi",
+                )
+            )
+
+    # Upgrades of tools the hub already carries first, then the most recent packages
+    candidates.sort(key=lambda c: (c.action != "UPGRADE", -c.timestamp))
 
     if limit and limit > 0:
         candidates = candidates[:limit]
 
     return candidates
+
+
+def upgrade_recipe(previous: Path, version: str) -> Recipe:
+    """The recipe at `previous` moved to `version`: version field and the tool's own `==` pin."""
+    raw = yaml.safe_load(previous.read_text())
+    name, old = str(raw["name"]), str(raw["version"])
+    raw["version"] = version
+    build = raw.setdefault("build", {})
+    pin = re.compile(rf"^({re.escape(name)}(?:\[[^\]]*\])?\s*==\s*){re.escape(old)}$", re.IGNORECASE)
+    changed = 0
+    if build.get("package") and pin.match(str(build["package"]).strip()):
+        build["package"] = pin.sub(rf"\g<1>{version}", str(build["package"]).strip())
+        changed += 1
+    packages = []
+    for entry in build.get("conda_packages") or []:
+        if pin.match(str(entry).strip()):
+            entry = pin.sub(rf"\g<1>{version}", str(entry).strip())
+            changed += 1
+        packages.append(entry)
+    if build.get("conda_packages"):
+        build["conda_packages"] = packages
+    if not changed:
+        raise ValueError(f"{previous}: no '{name}=={old}' pin to move to {version}; needs a hand-made recipe")
+    return Recipe.model_validate(raw)
 
 
 def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bool = False) -> ToolCandidate:
@@ -170,20 +254,26 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
         with httpx.Client(headers={"User-Agent": "capsideo-robot/1.0"}) as client:
             candidate.biocontainer_tag = fetch_quay_biocontainer_tag(candidate.name, client)
 
-        # Scaffold from Bioconda
-        ver_param = None if candidate.version == "latest" else candidate.version
-        recipe = scaffold_from_bioconda(candidate.name, version=ver_param)
-        candidate.version = recipe.version
+        previous = latest_local_recipe(recipes_dir, candidate.name) if candidate.action == "UPGRADE" else None
+        if previous is not None:
+            # New version of a tool the hub carries: the newest recipe with the version changed, so its
+            # build type, test, platforms and hand edits carry over
+            recipe = upgrade_recipe(previous, candidate.version)
+        else:
+            # Scaffold from Bioconda
+            ver_param = None if candidate.version == "latest" else candidate.version
+            recipe = scaffold_from_bioconda(candidate.name, version=ver_param)
+            candidate.version = recipe.version
+            recipe.categories = sorted({*recipe.categories, "biocontainers-migrated", "automated-capsideo"})
+            recipe.labels["upstream_bioconda"] = f"https://bioconda.github.io/recipes/{candidate.name}/README.html"
         # Build only the architectures Bioconda has a package for (noarch runs on both)
-        if candidate.subdirs and "noarch" not in candidate.subdirs:
-            recipe.platforms = [Platform.LINUX_AMD64] + (
-                [Platform.LINUX_ARM64] if "linux-aarch64" in candidate.subdirs else []
+        if recipe.build.type.value == "pixi-conda" and candidate.subdirs and "noarch" not in candidate.subdirs:
+            arm = "linux-aarch64" in candidate.subdirs and (
+                previous is None or Platform.LINUX_ARM64 in recipe.platforms
             )
+            recipe.platforms = [Platform.LINUX_AMD64] + ([Platform.LINUX_ARM64] if arm else [])
 
-        # Enhance recipe with BioContainers & Robot labels
-        recipe.categories = sorted({*recipe.categories, "biocontainers-migrated", "automated-capsideo"})
         recipe.labels["capsideo_bot"] = "weekly-bioconda-biocontainer-robot"
-        recipe.labels["upstream_bioconda"] = f"https://bioconda.github.io/recipes/{candidate.name}/README.html"
         if candidate.biocontainer_tag:
             recipe.labels["upstream_biocontainer"] = candidate.biocontainer_tag
 

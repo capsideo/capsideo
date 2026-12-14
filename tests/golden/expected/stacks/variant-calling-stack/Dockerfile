@@ -1176,6 +1176,10 @@ if [ -n "${scripted[*]:-}" ]; then
 fi
 for t in "${keep[@]}"; do mkdir -p "/rootfs$t" && cp -a "$t/." "/rootfs$t/"; done
 rm -rf /rootfs/usr/local/include
+# The system Python's pip is an installer, not a dependency: tools live in their own environment
+# (/opt/venv, installed by uv), and an unused pip only adds findings to scans. ensurepip stays.
+rm -rf /rootfs/usr/local/bin/pip /rootfs/usr/local/bin/pip3 /rootfs/usr/local/bin/pip3.* \
+  /rootfs/usr/local/lib/python3*/site-packages/pip /rootfs/usr/local/lib/python3*/site-packages/pip-*.dist-info
 
 # 5. What maintainer scripts would have done
 ln -sf dash /rootfs/usr/bin/sh

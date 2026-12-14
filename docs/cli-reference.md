@@ -270,6 +270,16 @@ The robot behind the hub's weekly update workflow. It reads Bioconda's channel d
 a `linux-64` or `noarch` build), compares it with the local `recipes/` tree, and generates recipes for
 new tools and new versions.
 
+- **New versions of tools the hub carries** are proposed whenever upstream is ahead of the hub's
+  newest version, however long ago the release was (`--days` does not apply to them), so the hub
+  always offers the newest version. Upstream is PyPI for tools whose newest recipe is `uv-pypi`,
+  Bioconda otherwise. The new recipe is the newest existing one with its `version` and the tool's
+  own `==` pin changed: build type, test, platforms and hand edits carry over. A recipe without such
+  a pin is reported as failed, for a maintainer to write by hand. Upgrades come before new tools
+  within `--limit`.
+- **New tools** are Bioconda packages updated in the last `--days` days, scaffolded from their
+  Bioconda recipe.
+
 ```
 capsideo bot check [--days/-d 7] [--limit/-l 15] [--tools/-t a,b] [--recipes-dir/-r recipes]
 capsideo bot sync  [--days/-d 7] [--limit/-l 10] [--tools/-t a,b] [--recipes-dir/-r recipes]
