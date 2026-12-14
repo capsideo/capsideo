@@ -147,8 +147,9 @@
       <p>Fill in the <a href="{{ HUB_URL }}/issues/new/choose">New recipe</a> form. The recipe is built and tested in
         isolation; if it passes, a pull request is opened for review.</p>
       <h3>Upstream robot</h3>
-      <p>Every Friday the hub checks Bioconda for tools released in the previous week and proposes recipes in a
-        pull request. Nothing is published before a maintainer merges it.</p>
+      <p>The hub carries the tools that <a href="https://github.com/nf-core/modules">nf-core/modules</a> installs, each in
+        its newest version. Every day a robot writes recipes for new versions and for tools not yet in the hub, builds and
+        tests each image on native amd64 and arm64 machines, and publishes those that pass.</p>
     </div>
   </div>
 </section>

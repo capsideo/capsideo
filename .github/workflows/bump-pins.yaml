@@ -26,9 +26,11 @@ jobs:
         id: bump
         run: |
           python3 scripts/bump_pins.py | tee "$RUNNER_TEMP/changes.txt"
+          # The golden Dockerfiles embed the pins: regenerate them (the diff is part of the pull request)
+          uv run python scripts/update_golden.py
           # shellcheck disable=SC2016  # the backticks are Markdown, not command substitution
           {
-            echo 'Weekly refresh by `scripts/bump_pins.py` (same tags, new digests; apt snapshot = today).'
+            echo 'Weekly refresh by `scripts/bump_pins.py` (same tags, new digests; apt snapshot = today); golden files regenerated.'
             echo 'Unit tests and locked smoke builds (seqkit via pixi, cutadapt via uv, with container tests) passed with the new pins.'
             echo
             echo '```'

@@ -752,7 +752,9 @@ def import_bioconda(
 
 @bot_app.command("check")
 def bot_check(
-    days: int = typer.Option(7, "--days", "-d", help="Lookback window in days (e.g. 7 for Friday weekly sync)"),
+    days: int = typer.Option(
+        7, "--days", "-d", help="Lookback window in days for new Bioconda packages (without --nf-core)"
+    ),
     limit: int = typer.Option(15, "--limit", "-l", help="Maximum number of candidates to inspect"),
     tools: str | None = typer.Option(None, "--tools", "-t", help="Comma-separated tool names to check explicitly"),
     recipes_dir: Path = typer.Option(Path("recipes"), "--recipes-dir", "-r", help="Path to local recipes directory"),
@@ -796,7 +798,9 @@ def bot_check(
 
 @bot_app.command("sync")
 def bot_sync(
-    days: int = typer.Option(7, "--days", "-d", help="Lookback window in days (e.g. 7 for Friday weekly sync)"),
+    days: int = typer.Option(
+        7, "--days", "-d", help="Lookback window in days for new Bioconda packages (without --nf-core)"
+    ),
     limit: int = typer.Option(10, "--limit", "-l", help="Maximum number of tools to ingest per run"),
     tools: str | None = typer.Option(None, "--tools", "-t", help="Comma-separated tool names to ingest"),
     recipes_dir: Path = typer.Option(Path("recipes"), "--recipes-dir", "-r", help="Path to local recipes directory"),
@@ -805,15 +809,31 @@ def bot_sync(
     out_report: Path | None = typer.Option(
         None, "--report", help="Save markdown report to file (e.g. for GitHub Actions PR)"
     ),
+    nf_core: Path | None = typer.Option(
+        None,
+        "--nf-core",
+        help="Checkout of nf-core/modules: new tools come from its modules (most used first), whatever their age",
+    ),
+    rejected_file: Path | None = typer.Option(
+        None, "--rejected", help="TSV of tool versions that failed before (tool, version, date, reason): skipped"
+    ),
 ):
     """
     🤖 Runs the Capsideo robot: discovers upstream updates, turns them into recipes, lints them and updates the catalog.
     """
     from capsideo.bot import run_robot_pipeline
+    from capsideo.nfcore import read_nfcore_modules, read_rejected
 
     tool_list = [t.strip() for t in tools.split(",")] if tools else None
+    try:
+        nfcore = read_nfcore_modules(nf_core) if nf_core else None
+    except ValueError as e:
+        console.print(f"[bold red]{e}[/bold red]")
+        raise typer.Exit(code=1) from e
+    if nfcore is not None:
+        console.print(f"[dim]nf-core/modules: {len(nfcore)} tools[/dim]")
 
-    _, report = run_robot_pipeline(
+    processed, report = run_robot_pipeline(
         days=days,
         limit=limit,
         specific_tools=tool_list,
@@ -821,12 +841,55 @@ def bot_sync(
         catalog_path=catalog_path,
         dry_run=dry_run,
         update_catalog=True,
+        nfcore=nfcore,
+        rejected=read_rejected(rejected_file),
     )
+    failed = [c for c in processed if c.status == "FAILED"]
+    if rejected_file and failed and not dry_run:
+        # Not retried until upstream has a new version
+        from datetime import UTC, datetime
+
+        today = datetime.now(UTC).date().isoformat()
+        rejected_file.parent.mkdir(parents=True, exist_ok=True)
+        with rejected_file.open("a") as fh:
+            for c in failed:
+                reason = " ".join(str(c.error_message or "recipe could not be made").split())[:200]
+                fh.write(f"{c.name}\t{c.version}\t{today}\t{reason}\n")
 
     if out_report:
         out_report.parent.mkdir(parents=True, exist_ok=True)
         out_report.write_text(report)
         console.print(f"[dim]Saved report to {out_report}[/dim]")
+
+
+@bot_app.command("amd64-only")
+def bot_amd64_only(
+    recipe_path: Path = typer.Argument(..., help="recipe.yaml whose image failed on arm64", exists=True),
+):
+    """
+    Restricts a recipe to linux/amd64 (its image did not build or pass its test on arm64).
+    """
+    from capsideo.bot import restrict_to_amd64
+
+    restrict_to_amd64(recipe_path)
+    console.print(f"[yellow]{recipe_path}: linux/amd64 only[/yellow]")
+
+
+@bot_app.command("relax-test")
+def bot_relax_test(
+    recipe_path: Path = typer.Argument(
+        ..., help="recipe.yaml whose test failed only on the printed version", exists=True
+    ),
+):
+    """
+    Drops the test's expected version, requiring its program to exist instead (exit 1 if nothing to relax).
+    """
+    from capsideo.bot import relax_test
+
+    if not relax_test(recipe_path):
+        console.print(f"[dim]{recipe_path}: the test has no expected output[/dim]")
+        raise typer.Exit(code=1)
+    console.print(f"[yellow]{recipe_path}: test relaxed (program must exist; version not compared)[/yellow]")
 
 
 @bot_app.command("migrate-all")

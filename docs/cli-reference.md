@@ -266,7 +266,7 @@ Equivalent to `capsideo init bioconda:PACKAGE`.
 
 ## `capsideo bot`
 
-The robot behind the hub's weekly update workflow. It reads Bioconda's channel data (packages with
+The robot behind the hub's daily update workflow. It reads Bioconda's channel data (packages with
 a `linux-64` or `noarch` build), compares it with the local `recipes/` tree, and generates recipes for
 new tools and new versions.
 
@@ -277,13 +277,22 @@ new tools and new versions.
   own `==` pin changed: build type, test, platforms and hand edits carry over. A recipe without such
   a pin is reported as failed, for a maintainer to write by hand. Upgrades come before new tools
   within `--limit`.
-- **New tools** are Bioconda packages updated in the last `--days` days, scaffolded from their
-  Bioconda recipe.
+- **New tools** come from nf-core/modules with `--nf-core DIR` (a checkout of
+  https://github.com/nf-core/modules): the Bioconda packages its modules install, leaving out R,
+  Bioconductor and Perl libraries, whatever their release date, those used by most modules first.
+  Their test is the command nf-core uses to record the tool's version, with that version as
+  `expected_output`. Without `--nf-core`, new tools are Bioconda packages updated in the last
+  `--days` days. Both are scaffolded from their Bioconda recipe, or from the channel data when the
+  package comes from a recipe of another name.
+- **`--rejected FILE`** lists tool versions that failed before (tab-separated: tool, version, date,
+  reason); they are skipped, and `sync` appends the versions it could not turn into a recipe.
 
 ```
 capsideo bot check [--days/-d 7] [--limit/-l 15] [--tools/-t a,b] [--recipes-dir/-r recipes]
 capsideo bot sync  [--days/-d 7] [--limit/-l 10] [--tools/-t a,b] [--recipes-dir/-r recipes]
                  [--catalog/-c catalog.json] [--dry-run] [--report FILE]
+                 [--nf-core DIR] [--rejected FILE]
+capsideo bot amd64-only RECIPE
 capsideo bot migrate-all [--category/-c core|r|perl|all] [--limit/-l N]
                        [--recipes-dir/-r recipes] [--dry-run] [--update-catalog]
 ```
@@ -292,6 +301,7 @@ capsideo bot migrate-all [--category/-c core|r|perl|all] [--limit/-l N]
 | :--- | :--- |
 | `check` | Lists candidates; writes nothing. |
 | `sync` | Writes recipes for the candidates, lints them, updates the catalog and optionally writes a Markdown report (used as the pull request body). |
+| `amd64-only` | Restricts a recipe to `linux/amd64` (used when its image fails on arm64). |
 | `migrate-all` | Bulk conversion of Bioconda packages. Generated recipes have no lockfile and must be reviewed. |
 
 ---

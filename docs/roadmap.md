@@ -8,8 +8,6 @@ ship. Suggestions are welcome as GitHub issues.
 - **Conda activation variables.** Capture the variables set by `etc/conda/activate.d` scripts at build
   time (`pixi shell-hook`) and set them in the image, so packages such as Java- or GDAL-based tools
   work without `build.env`.
-- **Lockfiles for robot recipes.** Have the weekly robot run `capsideo lock` for the recipes it
-  generates, so they arrive in pull requests fully pinned.
 - **Native arm64 publishing.** Build each architecture on a native runner and merge the manifests,
   instead of building arm64 under QEMU emulation.
 - **Patches for source builds.** A `patches` field with checksum-verified patch files applied before

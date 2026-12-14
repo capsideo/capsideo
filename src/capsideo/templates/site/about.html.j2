@@ -89,7 +89,7 @@
         <tr><td>Pull request changes a recipe or stack</td><td class="mono">pr-audit</td><td>schema check, lint, build and test of each changed file</td><td>read-only</td></tr>
         <tr><td>Recipe submitted through the issue form</td><td class="mono">issue-submission</td><td>build and test in isolation; opens a pull request if it passes</td><td>build job read-only</td></tr>
         <tr><td>Merge to <code>main</code></td><td class="mono">publish-release</td><td>build per architecture, test, push, sign, attest; pull the signed digest on native amd64 and arm64 and test again</td><td><code>packages: write</code>, <code>id-token: write</code></td></tr>
-        <tr><td>Fridays, 04:00 UTC</td><td class="mono">friday-robot-sync</td><td>proposes recipes for new Bioconda releases as a pull request</td><td>opens pull requests only</td></tr>
+        <tr><td>Daily, 03:00 UTC</td><td class="mono">robot</td><td>writes recipes for new upstream versions and for nf-core tools not yet in the hub; builds and tests each on native amd64 and arm64; commits those that pass and starts <span class="mono">publish-release</span></td><td>test jobs read-only; commit job <code>contents: write</code>, <code>actions: write</code></td></tr>
       </tbody>
     </table>
     <p>The workflows install the Capsideo engine from a fixed commit, so a change to the engine cannot alter a

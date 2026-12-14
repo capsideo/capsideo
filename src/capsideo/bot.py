@@ -18,7 +18,8 @@ from rich.table import Table
 
 from capsideo.catalog import export_catalog
 from capsideo.linter import lint_recipe
-from capsideo.models import Platform, Recipe, recipe_to_yaml
+from capsideo.models import BuildConfig, BuildType, Platform, Recipe, TestConfig, recipe_to_yaml
+from capsideo.nfcore import NfCoreTool
 from capsideo.scaffolders.bioconda import scaffold_from_bioconda
 
 console = Console()
@@ -56,6 +57,7 @@ class ToolCandidate:
     error_message: str | None = None
     recipe_path: Path | None = None
     subdirs: tuple[str, ...] = ()  # Bioconda build platforms (linux-64, linux-aarch64, noarch...)
+    nfcore: NfCoreTool | None = None  # the tool's nf-core modules, when it comes from the nf-core list
 
 
 def scan_local_inventory(recipes_dir: Path) -> dict[str, set[str]]:
@@ -100,10 +102,16 @@ def fetch_upstream_candidates(
     limit: int | None = None,
     specific_tools: list[str] | None = None,
     recipes_dir: Path = Path("recipes"),
+    nfcore: dict[str, NfCoreTool] | None = None,
+    rejected: set[tuple[str, str]] | None = None,
 ) -> list[ToolCandidate]:
     """
     Scans Bioconda's channel data for packages added or updated in the last N days that have a Linux
     build (linux-64 or noarch). Deduplicates against the local recipes inventory.
+
+    With `nfcore` (the tools of nf-core/modules), new tools come from that list instead, whenever
+    they were released, most used first. Tools already in the hub are always checked for a newer
+    version. Versions in `rejected` (tried, and failed to build or test) are not proposed again.
 
     The channel data is the only source: package names guessed from bioconda-recipes commit messages
     were mostly not packages ("python", "onnx", "73070)") and, dated "now", crowded out real ones.
@@ -143,8 +151,11 @@ def fetch_upstream_candidates(
                     local_versions = local_inventory.get(name_lower, set())
                     # Tools already in the hub are always checked, however long ago upstream released:
                     # the hub must offer the newest version of every tool it carries
-                    if not specific_tools and not local_versions and ts < cutoff_timestamp:
-                        continue
+                    if not specific_tools and not local_versions:
+                        if nfcore is not None and name_lower not in nfcore:
+                            continue  # new tools come from the nf-core list only
+                        if nfcore is None and ts < cutoff_timestamp:
+                            continue
                     if name_lower in pypi_tools:
                         continue  # built from PyPI: compared with PyPI below
 
@@ -155,7 +166,7 @@ def fetch_upstream_candidates(
                     version = str(pkg_info.get("version", "latest"))
 
                     # Skip versions the hub already has, and anything older than its newest
-                    if version in local_versions:
+                    if version in local_versions or (name_lower, version) in (rejected or set()):
                         continue
                     curr_ver = max(local_versions, key=version_key) if local_versions else None
                     if curr_ver and version_key(version) <= version_key(curr_ver):
@@ -168,12 +179,13 @@ def fetch_upstream_candidates(
                             name=name_lower,
                             version=version,
                             summary=pkg_info.get("summary", ""),
-                            license=str(pkg_info.get("license", "UNKNOWN"))[:50],
+                            license=str(pkg_info.get("license") or "UNKNOWN"),
                             homepage=pkg_info.get("home", ""),
                             timestamp=ts,
                             action=action,
                             current_local_version=curr_ver,
                             subdirs=tuple(sorted(subdirs)),
+                            nfcore=(nfcore or {}).get(name_lower),
                         )
                     )
     except Exception as e:  # noqa: BLE001 - best-effort scan of external data; reported, not fatal
@@ -195,6 +207,8 @@ def fetch_upstream_candidates(
             curr_ver = max(local_versions, key=version_key)
             if not version or version in local_versions or version_key(version) <= version_key(curr_ver):
                 continue
+            if (name, version) in (rejected or set()):
+                continue
             candidates.append(
                 ToolCandidate(
                     name=name,
@@ -209,8 +223,11 @@ def fetch_upstream_candidates(
                 )
             )
 
-    # Upgrades of tools the hub already carries first, then the most recent packages
-    candidates.sort(key=lambda c: (c.action != "UPGRADE", -c.timestamp))
+    # Upgrades of tools the hub already carries first; then the tools most nf-core modules use,
+    # or the most recent packages
+    candidates.sort(
+        key=lambda c: (c.action != "UPGRADE", -(len(c.nfcore.modules) if c.nfcore else 0), -c.timestamp, c.name)
+    )
 
     if limit and limit > 0:
         candidates = candidates[:limit]
@@ -242,6 +259,25 @@ def upgrade_recipe(previous: Path, version: str) -> Recipe:
     return Recipe.model_validate(raw)
 
 
+def recipe_from_channeldata(candidate: ToolCandidate) -> Recipe:
+    """A pixi-conda recipe from the package's Bioconda channel data (summary, home, license)."""
+    return Recipe(
+        name=candidate.name,
+        version=candidate.version,
+        description=" ".join(candidate.summary.split())[:250],
+        homepage=candidate.homepage or f"https://bioconda.github.io/recipes/{candidate.name}/README.html",
+        license=candidate.license or "UNKNOWN",
+        categories=["bioinformatics", "bioconda-migrated"],
+        platforms=[Platform.LINUX_AMD64, Platform.LINUX_ARM64],
+        build=BuildConfig(
+            type=BuildType.PIXI_CONDA,
+            conda_packages=[f"{candidate.name}=={candidate.version}"],
+            channels=["conda-forge", "bioconda"],
+        ),
+        test=TestConfig(command=f"{candidate.name} --version"),
+    )
+
+
 def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bool = False) -> ToolCandidate:
     """
     Transforms an upstream candidate into a Capsideo recipe.
@@ -263,10 +299,24 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
         else:
             # Scaffold from Bioconda
             ver_param = None if candidate.version == "latest" else candidate.version
-            recipe = scaffold_from_bioconda(candidate.name, version=ver_param)
+            try:
+                recipe = scaffold_from_bioconda(candidate.name, version=ver_param)
+            except ValueError:
+                if not (ver_param and candidate.summary):
+                    raise
+                # A package built by a recipe of another name (one recipe, several outputs):
+                # the channel data describes it
+                recipe = recipe_from_channeldata(candidate)
             candidate.version = recipe.version
             recipe.categories = sorted({*recipe.categories, "biocontainers-migrated", "automated-capsideo"})
             recipe.labels["upstream_bioconda"] = f"https://bioconda.github.io/recipes/{candidate.name}/README.html"
+            if candidate.nfcore:
+                recipe.labels["nf_core_modules"] = str(len(candidate.nfcore.modules))
+                if candidate.nfcore.version_commands:
+                    # The command nf-core uses to record the tool's version: the image must print it
+                    recipe.test = TestConfig(
+                        command=candidate.nfcore.version_commands[0], expected_output=recipe.version
+                    )
         # Build only the architectures Bioconda has a package for (noarch runs on both)
         if recipe.build.type.value == "pixi-conda" and candidate.subdirs and "noarch" not in candidate.subdirs:
             arm = "linux-aarch64" in candidate.subdirs and (
@@ -274,7 +324,7 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
             )
             recipe.platforms = [Platform.LINUX_AMD64] + ([Platform.LINUX_ARM64] if arm else [])
 
-        recipe.labels["capsideo_bot"] = "weekly-bioconda-biocontainer-robot"
+        recipe.labels["capsideo_bot"] = "upstream-robot"
         if candidate.biocontainer_tag:
             recipe.labels["upstream_biocontainer"] = candidate.biocontainer_tag
 
@@ -326,16 +376,17 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
     return candidate
 
 
-def generate_markdown_report(candidates: list[ToolCandidate], days: int) -> str:
+def generate_markdown_report(candidates: list[ToolCandidate], days: int, nfcore: bool = False) -> str:
     """Generate Markdown report for GitHub Actions PR summary."""
     now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     transformed = [c for c in candidates if c.status == "TRANSFORMED"]
     failed = [c for c in candidates if c.status == "FAILED"]
+    source = "the tools of nf-core/modules" if nfcore else f"Bioconda packages of the last {days} days"
 
     lines = [
-        "## 🧬 Capsideo Robot: Weekly Upstream Sync",
+        "## 🧬 Capsideo Robot: Upstream Sync",
         f"**Run Timestamp:** `{now_str}`",
-        f"**Lookback Window:** Last {days} days",
+        f"**New tools from:** {source}",
         "",
         "The Capsideo robot inspected **Bioconda** and **BioContainers**, detected new tools and updates, "
         "and converted them into Capsideo recipes.",
@@ -387,6 +438,8 @@ def run_robot_pipeline(
     catalog_path: Path = Path("catalog.json"),
     dry_run: bool = False,
     update_catalog: bool = True,
+    nfcore: dict[str, NfCoreTool] | None = None,
+    rejected: set[tuple[str, str]] | None = None,
 ) -> tuple[list[ToolCandidate], str]:
     """
     Executes the full robot cycle:
@@ -401,12 +454,17 @@ def run_robot_pipeline(
     console.print(f"   [dim]Lookback: {days} days | Batch limit: {limit} tools | Dry run: {dry_run}[/dim]\n")
 
     candidates = fetch_upstream_candidates(
-        days=days, limit=limit, specific_tools=specific_tools, recipes_dir=recipes_dir
+        days=days,
+        limit=limit,
+        specific_tools=specific_tools,
+        recipes_dir=recipes_dir,
+        nfcore=nfcore,
+        rejected=rejected,
     )
 
     if not candidates:
         console.print("[green]✔ No new tools or updates detected upstream. Everything is up to date![/green]")
-        report = generate_markdown_report([], days)
+        report = generate_markdown_report([], days, nfcore is not None)
         return [], report
 
     console.print(f"[bold green]Found {len(candidates)} candidate(s) to process:[/bold green]\n")
@@ -423,7 +481,7 @@ def run_robot_pipeline(
         export_catalog(recipes_dir, catalog_path)
         console.print(f"[bold green]✔ Catalog updated at {catalog_path}![/bold green]")
 
-    report = generate_markdown_report(processed, days)
+    report = generate_markdown_report(processed, days, nfcore is not None)
 
     # Print summary table
     table = Table(title="🤖 Capsideo Robot Execution Summary", show_header=True, header_style="bold cyan")
@@ -584,3 +642,25 @@ def migrate_bioconda_all(
         console.print("[bold green]✔ Catalog successfully updated![/bold green]")
 
     return created_count, skipped_count
+
+
+def restrict_to_amd64(recipe_path: Path) -> None:
+    """Drop arm64 from a recipe whose image did not build or pass its test on arm64."""
+    recipe = Recipe.model_validate(yaml.safe_load(recipe_path.read_text()))
+    recipe.platforms = [Platform.LINUX_AMD64]
+    recipe_path.write_text(recipe_to_yaml(recipe))
+
+
+def relax_test(recipe_path: Path) -> bool:
+    """
+    For a tool that prints its version differently from its package (plink 1.90 prints 1.9.0): drop
+    `expected_output` and require the command's program to exist instead. False when the test had no
+    `expected_output` (nothing to relax).
+    """
+    recipe = Recipe.model_validate(yaml.safe_load(recipe_path.read_text()))
+    if recipe.test is None or not recipe.test.expected_output:
+        return False
+    program = recipe.test.command.split()[0]
+    recipe.test = TestConfig(command=f"command -v {program} >/dev/null && ( {recipe.test.command} )")
+    recipe_path.write_text(recipe_to_yaml(recipe))
+    return True

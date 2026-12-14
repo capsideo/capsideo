@@ -113,7 +113,7 @@ after human review and merge.
 | `pr-audit` | pull request | `contents: read` | Schema check, lint, build and test of the changed recipes and stacks |
 | `issue-submission` | new issue | extract and build: `contents: read`; open PR: `contents: write`, `pull-requests: write` | The recipe from the issue is parsed and built **without** write permissions; only if that succeeds does a separate job, which never executes the recipe, open a pull request |
 | `publish-release` | push to `main` (or manual) | publish job: `packages: write`, `id-token: write`, `attestations: write` | Build, test, push, sign, attest; then pull and test on native amd64 and arm64 |
-| `friday-robot-sync` | weekly schedule (or manual) | `contents: write`, `pull-requests: write` | Generates recipes from Bioconda updates and opens a pull request for review |
+| `robot` | daily schedule (or manual) | propose and test jobs: `contents: read`; commit job: `contents: write`, `actions: write` | Generates recipes for new upstream versions and nf-core tools, builds and tests each on native amd64 and arm64 without write permissions, then commits those that pass to `main` and starts `publish-release`. Recipes are not reviewed before publication; their content comes from Bioconda metadata and nf-core version commands, and their tests run inside the built image |
 
 Further measures:
 
