@@ -72,26 +72,27 @@ def scan_local_inventory(recipes_dir: Path) -> dict[str, set[str]]:
     return inventory
 
 
-def fetch_quay_biocontainer_tag(tool_name: str, client: httpx.Client) -> str | None:
-    """Query Quay.io for official BioContainers tag for this tool."""
+def fetch_quay_biocontainer_tag(tool_name: str, client: httpx.Client, version: str | None = None) -> str | None:
+    """The BioContainers image of this tool version on Quay: its most recently pushed build
+    (tags are '<version>--<build>'). None when BioContainers has no image of that version."""
+    if not version:
+        return None
+    name = tool_name.lower()
     try:
-        url = f"{QUAY_BIOCONTAINERS_URL}/{tool_name.lower()}"
-        resp = client.get(url, timeout=5.0)
-        if resp.status_code == 200:
-            data = resp.json()
-            tags = data.get("tags", {})
-            if tags:
-                # Return the most recent tag
-                sorted_tags = sorted(
-                    tags.items(),
-                    key=lambda item: item[1].get("last_modified", 0) if isinstance(item[1], dict) else 0,
-                    reverse=True,
-                )
-                if sorted_tags:
-                    return f"quay.io/biocontainers/{tool_name.lower()}:{sorted_tags[0][0]}"
+        resp = client.get(
+            f"{QUAY_BIOCONTAINERS_URL}/{name}/tag/",
+            params={"onlyActiveTags": "true", "filter_tag_name": f"like:{version}--", "limit": "100"},
+            timeout=10.0,
+        )
+        if resp.status_code != 200:
+            return None
+        tags = [t for t in resp.json().get("tags", []) if str(t.get("name", "")).startswith(f"{version}--")]
     except (httpx.HTTPError, ValueError):
         return None  # BioContainers is optional metadata: never block the robot on it
-    return None
+    if not tags:
+        return None
+    newest = max(tags, key=lambda t: t.get("start_ts") or 0)
+    return f"quay.io/biocontainers/{name}:{newest['name']}"
 
 
 def fetch_upstream_candidates(
@@ -252,7 +253,7 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
     try:
         # Check BioContainers Quay tag
         with httpx.Client(headers={"User-Agent": "capsideo-robot/1.0"}) as client:
-            candidate.biocontainer_tag = fetch_quay_biocontainer_tag(candidate.name, client)
+            candidate.biocontainer_tag = fetch_quay_biocontainer_tag(candidate.name, client, candidate.version)
 
         previous = latest_local_recipe(recipes_dir, candidate.name) if candidate.action == "UPGRADE" else None
         if previous is not None:
@@ -278,6 +279,7 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
             recipe.labels["upstream_biocontainer"] = candidate.biocontainer_tag
 
         candidate.engine_selected = recipe.build.type.value
+        candidate.license = recipe.license  # the recipe's SPDX expression, not the upstream free text
 
         target_file = recipes_dir / recipe.name / recipe.version / "recipe.yaml"
         candidate.recipe_path = target_file
@@ -354,7 +356,7 @@ def generate_markdown_report(candidates: list[ToolCandidate], days: int) -> str:
                 "🌟 **New Tool**" if c.action == "NEW_TOOL" else f"🔄 Upgrade (from `{c.current_local_version}`)"
             )
             biocontainer_cell = (
-                f"[`{c.biocontainer_tag.split('/')[-1]}`]({c.biocontainer_tag})"
+                f"[`{c.biocontainer_tag.split('/')[-1]}`](https://{c.biocontainer_tag})"
                 if c.biocontainer_tag
                 else "*Conda/Quay*"
             )

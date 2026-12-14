@@ -215,3 +215,28 @@ def test_upgrade_without_a_pin_fails_and_leaves_nothing(tmp_path, monkeypatch):
 def test_version_order_is_numeric():
     assert bot.version_key("2.10") > bot.version_key("2.9")
     assert bot.version_key("1.25.1") < bot.version_key("1.35")
+
+
+def test_biocontainer_tag_is_the_newest_build_of_the_same_version(monkeypatch):
+    import httpx
+
+    seen = {}
+
+    def get(self, url, params=None, **k):
+        seen.update(url=url, params=params)
+        tags = [
+            {"name": "2.31--h577a1d6_0", "start_ts": 100, "last_modified": "Wed, 01 Jan 2026"},
+            {"name": "2.31--h577a1d6_1", "start_ts": 200, "last_modified": "Mon, 02 Feb 2026"},
+            {"name": "2.24--h7132678_1", "start_ts": 300, "last_modified": "Thu, 03 Mar 2022"},
+        ]
+        return httpx.Response(200, json={"tags": tags}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.Client, "get", get)
+    with httpx.Client() as client:
+        assert (
+            bot.fetch_quay_biocontainer_tag("minimap2", client, "2.31")
+            == "quay.io/biocontainers/minimap2:2.31--h577a1d6_1"
+        )
+        assert bot.fetch_quay_biocontainer_tag("minimap2", client, "9.9") is None
+        assert bot.fetch_quay_biocontainer_tag("minimap2", client, None) is None
+    assert seen["params"]["filter_tag_name"] == "like:9.9--"
