@@ -329,7 +329,7 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
             recipe.labels["upstream_biocontainer"] = candidate.biocontainer_tag
 
         candidate.engine_selected = recipe.build.type.value
-        candidate.license = recipe.license  # the recipe's SPDX expression, not the upstream free text
+        candidate.license = recipe.license or "UNKNOWN"  # the recipe's SPDX expression, not the upstream free text
 
         target_file = recipes_dir / recipe.name / recipe.version / "recipe.yaml"
         candidate.recipe_path = target_file
