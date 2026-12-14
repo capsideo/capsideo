@@ -19,5 +19,5 @@ VENDOR = "LaBiOmicS, Universidade de Mogi das Cruzes (UMC)"
 # Engine version recorded in image labels and SBOMs (keep equal to pyproject.toml)
 VERSION = "0.1.0"
 
-# Hub website (GitHub Pages), built by `capsideo site`
-HUB_SITE = "https://capsideo.github.io/hub"
+# Hub website (GitHub Pages of the capsideo/capsideo.github.io repository), built by `capsideo site`
+HUB_SITE = "https://capsideo.github.io"

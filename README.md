@@ -12,7 +12,7 @@ end, so the same recipe and lockfile produce the same image digest.
 
 Developed at [LaBiOmicS](https://github.com/LaBiOmicS), Universidade de Mogi das Cruzes (UMC), Brazil.
 Community recipes and published images live in [Capsideo Hub](https://github.com/capsideo/hub);
-the hub website is <https://capsideo.github.io/hub/>.
+the hub website is <https://capsideo.github.io/>.
 
 ---
 
