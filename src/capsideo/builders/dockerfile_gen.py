@@ -30,7 +30,7 @@ from capsideo.templating import render
 #   python scripts/bump_pins.py   (or: docker buildx imagetools inspect <image>:<tag>)
 # Dockerfile frontend (the `# syntax=` parser image) -- also part of the build input
 DOCKERFILE_FRONTEND = "docker/dockerfile:1.4@sha256:9ba7531bd80fb0a858632727cf7a112fbfd19b17e94c4e84ced81e24ef1a0dbc"
-DEFAULT_DEBIAN_RUNTIME = "debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+DEFAULT_DEBIAN_RUNTIME = "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c"
 DEFAULT_PIXI_BUILDER = (
     "ghcr.io/prefix-dev/pixi:0.84.2@sha256:8201f134655a8261f382ee565ddf1498e5f215887bb14e812e1f47c09f4f7196"
 )
@@ -45,15 +45,15 @@ DEFAULT_UV_BUILDER = (
 # interpreter (/usr/local/bin/python3.X) exists in both stages.
 PYTHON_RUNTIME_IMAGES = {
     "3.10": "python:3.10-slim-bookworm@sha256:5be5aaecb962a41567bc8041f1e9e3432cb085b037fe057f9a562630b2e4b370",
-    "3.11": "python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1",
-    "3.12": "python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
-    "3.13": "python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3",
+    "3.11": "python:3.11-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254",
+    "3.12": "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2",
+    "3.13": "python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7",
 }
 DEFAULT_PYTHON_VERSION = "3.12"
 
 # snapshot.debian.org timestamp for apt. Must be newer than the base images above
 # (bump together with the digests to pick up security updates).
-DEFAULT_APT_SNAPSHOT = "20261213T000000Z"
+DEFAULT_APT_SNAPSHOT = "20261221T000000Z"
 DEBIAN_SUITE = "bookworm"
 DEFAULT_SOURCE_DATE_EPOCH = 1700000000
 
