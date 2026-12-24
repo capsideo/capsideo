@@ -1088,7 +1088,7 @@ COPY --from=python_builder /opt/venv /opt/venv
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN <<'EOF_ROOTFS'
 set -euo pipefail
-base=(base-files netbase tzdata ca-certificates libc6 libc-bin libgcc-s1 gcc-12-base libstdc++6 libcrypt1 bash libtinfo6 dash tini coreutils libacl1 libattr1 libselinux1 libpcre2-8-0 libgmp10 debianutils diffutils findutils grep sed mawk tar gzip hostname)
+base=(base-files netbase tzdata ca-certificates libc6 libc-bin libgcc-s1 gcc-12-base libstdc++6 libcrypt1 bash libtinfo6 dash tini coreutils libacl1 libattr1 libselinux1 libpcre2-8-0 libgmp10 debianutils diffutils findutils grep sed mawk tar gzip hostname procps libproc2-0 libncursesw6 libsystemd0 libcap2 libgcrypt20 libgpg-error0 liblzma5 libzstd1 liblz4-1)
 declared=()
 scan=(/opt/venv /usr/local)
 keep=(/usr/local)

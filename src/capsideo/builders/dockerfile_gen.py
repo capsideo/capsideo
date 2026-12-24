@@ -85,6 +85,9 @@ RUNTIME_PACKAGES = [
     "bash", "libtinfo6", "dash", "tini",
     "coreutils", "libacl1", "libattr1", "libselinux1", "libpcre2-8-0", "libgmp10",
     "debianutils", "diffutils", "findutils", "grep", "sed", "mawk", "tar", "gzip", "hostname",
+    # `ps`: Nextflow refuses to run a task without it when it collects metrics (trace, report)
+    "procps", "libproc2-0", "libncursesw6", "libsystemd0", "libcap2", "libgcrypt20",
+    "libgpg-error0", "liblzma5", "libzstd1", "liblz4-1",
 ]  # fmt: skip
 
 
