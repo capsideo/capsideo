@@ -112,6 +112,6 @@ def test_programs_that_pypi_does_not_install(monkeypatch):
         return httpx.Response(200 if name in recipes else 404, text=text, request=httpx.Request("GET", url))
 
     monkeypatch.setattr(httpx.Client, "get", get)
-    # htslib is a library (pysam bundles it), pysam a Python library, and tqdm is not in Bioconda: none is a missing program
+    # htslib is a library (pysam bundles it), pysam a Python library, tqdm not in Bioconda: not missing
     assert bioconda.missing_programs("hostile", "dnaio==1.2 \\\n") == ["bowtie2", "samtools", "r-base"]
     assert bioconda.missing_programs("not-in-bioconda", "") == []
