@@ -914,6 +914,35 @@ def bot_bioconda_test(
     console.print(f"[yellow]{recipe_path}: test taken from the Bioconda recipe[/yellow]")
 
 
+@bot_app.command("check-programs")
+def bot_check_programs(
+    recipe_paths: list[Path] = typer.Argument(..., help="recipe.yaml files, already locked", exists=True),
+):
+    """
+    Fails when a recipe installed from PyPI lacks programs that its Bioconda recipe requires.
+    """
+    import httpx
+
+    from capsideo.scaffolders.bioconda import missing_programs
+
+    failed = False
+    for path in recipe_paths:
+        lock_file = path.parent / "requirements.lock"
+        if not lock_file.is_file():
+            continue  # not installed from PyPI
+        try:
+            missing = missing_programs(path.parent.parent.name.lower(), lock_file.read_text())
+        except httpx.HTTPError as e:
+            typer.echo(f"{path}\tnot checked: {e}")
+            failed = True
+            continue
+        if missing:
+            typer.echo(f"{path}\t{' '.join(missing)}")
+            failed = True
+    if failed:
+        raise typer.Exit(code=1)
+
+
 @bot_app.command("unpublished")
 def bot_unpublished(
     recipes_dir: Path = typer.Option(Path("recipes"), "--recipes-dir", "-r", help="Path to local recipes directory"),

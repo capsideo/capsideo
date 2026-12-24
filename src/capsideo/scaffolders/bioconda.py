@@ -157,3 +157,54 @@ def scaffold_from_bioconda(package_name: str, version: str | None = None, prefer
         build=build_cfg,
         test=TestConfig(command=test_cmd, expected_output=None),
     )
+
+
+# Programs that a Python tool may call and that the rule in missing_programs() would not recognise:
+# from conda-forge (no Bioconda recipe), or aligners whose recipes require Python for their scripts
+KNOWN_PROGRAMS = {"r-base", "openjdk", "git", "bowtie", "bowtie2", "mafft"}
+
+
+def _bioconda_requirements(package: str, client: httpx.Client) -> tuple[list[str], bool] | None:
+    """(run requirements, whether Python is one of the run or host requirements) of a Bioconda recipe;
+    None when Bioconda has no recipe of that name."""
+    resp = client.get(f"https://raw.githubusercontent.com/bioconda/bioconda-recipes/master/recipes/{package}/meta.yaml")
+    if resp.status_code == 404:
+        return None
+    resp.raise_for_status()
+    try:
+        data = yaml.safe_load(clean_jinja_yaml(resp.text)[0])
+    except yaml.YAMLError:
+        return None
+    reqs = data.get("requirements") if isinstance(data, dict) else None
+    reqs = reqs if isinstance(reqs, dict) else {}
+
+    def names(section: str) -> list[str]:
+        return [m.group(0).lower() for r in reqs.get(section) or [] if (m := re.match(r"[\w.-]+", str(r)))]
+
+    return names("run"), "python" in names("run") + names("host")
+
+
+def missing_programs(package: str, requirements_lock: str) -> list[str]:
+    """
+    The non-Python packages (diamond, hmmer, R...) that the Bioconda recipe of a tool requires at run
+    time and an image installed from PyPI lacks: PyPI installs only the tool's Python part, so its
+    `--version` works and its analyses fail. Raises httpx.HTTPError when Bioconda cannot be read.
+    """
+
+    def norm(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name.lower())
+
+    locked = {norm(n) for n in re.findall(r"^([A-Za-z0-9_.-]+)==", requirements_lock, flags=re.MULTILINE)}
+    with httpx.Client(timeout=20.0) as client:
+        tool = _bioconda_requirements(package, client)
+        missing = []
+        for dep in dict.fromkeys(tool[0] if tool else []):
+            if dep in ("python", UNRESOLVED) or norm(dep) in locked or dep.startswith(("lib", "htslib")):
+                continue
+            if dep in KNOWN_PROGRAMS:
+                missing.append(dep)
+                continue
+            found = _bioconda_requirements(dep, client)
+            if found and not found[1]:  # a Bioconda package that is not itself a Python library
+                missing.append(dep)
+    return missing

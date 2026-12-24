@@ -96,3 +96,22 @@ def test_pypi_only_when_preferred(monkeypatch):
     )
     assert bioconda.scaffold_from_bioconda("x").build.package == "x==1.0"
     assert bioconda.scaffold_from_bioconda("x", prefer_pypi=False).build.conda_packages == ["x==1.0"]
+
+
+def test_programs_that_pypi_does_not_install(monkeypatch):
+    recipes = {
+        "hostile": "  run:\n    - python >=3.12\n    - dnaio\n    - bowtie2 >=2.5\n"
+        "    - samtools\n    - htslib\n    - pysam\n    - r-base\n    - tqdm\n",
+        "samtools": "  run:\n    - htslib\n",
+        "pysam": "  host:\n    - python\n",
+    }
+
+    def get(self, url, *a, **k):
+        name = url.split("/")[-2]
+        text = f"package:\n  name: {name}\nrequirements:\n{recipes[name]}" if name in recipes else ""
+        return httpx.Response(200 if name in recipes else 404, text=text, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.Client, "get", get)
+    # htslib is a library (pysam bundles it), pysam a Python library, and tqdm is not in Bioconda: none is a missing program
+    assert bioconda.missing_programs("hostile", "dnaio==1.2 \\\n") == ["bowtie2", "samtools", "r-base"]
+    assert bioconda.missing_programs("not-in-bioconda", "") == []
