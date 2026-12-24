@@ -15,7 +15,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 
 from capsideo.builders.dockerfile_gen import generate_dockerfile
-from capsideo.builders.runner import build_recipe, publish_image
+from capsideo.builders.runner import build_recipe, free_docker_space, publish_image
 from capsideo.catalog import export_catalog, print_catalog_summary, scan_recipes
 from capsideo.exporter import (
     export_apptainer_def,
@@ -200,6 +200,11 @@ def build(
     no_cache: bool = typer.Option(False, "--no-cache", help="Build without docker cache"),
     engine: str | None = typer.Option(None, "--engine", "-e", help="OCI build engine ('docker', 'podman', 'nerdctl')"),
     push: bool = typer.Option(False, "--push", "-p", help="Push image to remote container registry (e.g. ghcr.io)"),
+    free_space: bool = typer.Option(
+        False,
+        "--free-space",
+        help="Before --push, delete the tested local image and Docker's whole build cache (for CI runners)",
+    ),
 ):
     """
     🔨 Builds the image with Docker BuildKit or Podman, runs its test, and optionally writes a SIF and pushes.
@@ -240,6 +245,8 @@ def build(
 
     # Publish only after the local image passed its tests
     if push:
+        if free_space and res.oci_engine == "docker":
+            free_docker_space(res.tag)
         try:
             publish_image(
                 res.dockerfile,
@@ -890,6 +897,34 @@ def bot_relax_test(
         console.print(f"[dim]{recipe_path}: the test has no expected output[/dim]")
         raise typer.Exit(code=1)
     console.print(f"[yellow]{recipe_path}: test relaxed (program must exist; version not compared)[/yellow]")
+
+
+@bot_app.command("bioconda-test")
+def bot_bioconda_test(
+    recipe_path: Path = typer.Argument(..., help="recipe.yaml whose test does not work in the image", exists=True),
+):
+    """
+    Replaces the recipe's test with the one of its Bioconda recipe (exit 1 if there is no other test).
+    """
+    from capsideo.bot import use_bioconda_test
+
+    if not use_bioconda_test(recipe_path):
+        console.print(f"[dim]{recipe_path}: no other test in Bioconda[/dim]")
+        raise typer.Exit(code=1)
+    console.print(f"[yellow]{recipe_path}: test taken from the Bioconda recipe[/yellow]")
+
+
+@bot_app.command("unpublished")
+def bot_unpublished(
+    recipes_dir: Path = typer.Option(Path("recipes"), "--recipes-dir", "-r", help="Path to local recipes directory"),
+):
+    """
+    Lists recipes whose image is missing from the registry, or lacks its signature or attestations.
+    """
+    from capsideo.bot import find_unpublished
+
+    for path, missing in find_unpublished(recipes_dir):
+        typer.echo(f"{path}\t{missing}")
 
 
 @bot_app.command("migrate-all")

@@ -20,6 +20,7 @@ from capsideo.catalog import export_catalog
 from capsideo.linter import lint_recipe
 from capsideo.models import BuildConfig, BuildType, Platform, Recipe, TestConfig, recipe_to_yaml
 from capsideo.nfcore import NfCoreTool
+from capsideo.project import REGISTRY
 from capsideo.scaffolders.bioconda import scaffold_from_bioconda
 
 console = Console()
@@ -300,7 +301,10 @@ def transform_candidate(candidate: ToolCandidate, recipes_dir: Path, dry_run: bo
             # Scaffold from Bioconda
             ver_param = None if candidate.version == "latest" else candidate.version
             try:
-                recipe = scaffold_from_bioconda(candidate.name, version=ver_param)
+                # From Bioconda, never PyPI: the version, the platforms and the name come from Bioconda. The
+                # PyPI package of that name may need compilers, lack the tool's programs, bring gigabytes
+                # of CUDA libraries, or be another project
+                recipe = scaffold_from_bioconda(candidate.name, version=ver_param, prefer_pypi=False)
             except ValueError:
                 if not (ver_param and candidate.summary):
                     raise
@@ -660,7 +664,79 @@ def relax_test(recipe_path: Path) -> bool:
     recipe = Recipe.model_validate(yaml.safe_load(recipe_path.read_text()))
     if recipe.test is None or not recipe.test.expected_output:
         return False
-    program = recipe.test.command.split()[0]
+    # The program of "VAR=x tool --version" and of "(tool 2>&1) | ..." is `tool`
+    words = [w.strip("()") for w in recipe.test.command.split()]
+    program = next((w for w in words if w and not re.match(r"[A-Za-z_]\w*=", w)), "")
+    if not re.fullmatch(r"[\w.+/-]+", program):
+        return False
     recipe.test = TestConfig(command=f"command -v {program} >/dev/null && ( {recipe.test.command} )")
     recipe_path.write_text(recipe_to_yaml(recipe))
     return True
+
+
+def use_bioconda_test(recipe_path: Path) -> bool:
+    """
+    Replace the recipe's test with the one of its Bioconda recipe, for a tool whose nf-core version
+    command does not work in the image. False when there is none, or it is already the test.
+    """
+    recipe = Recipe.model_validate(yaml.safe_load(recipe_path.read_text()))
+    try:
+        test = scaffold_from_bioconda(recipe.name, version=recipe.version, prefer_pypi=False).test
+    except (ValueError, httpx.HTTPError):
+        return False
+    if test is None or (recipe.test and test.command == recipe.test.command):
+        return False
+    recipe.test = test
+    recipe_path.write_text(recipe_to_yaml(recipe))
+    return True
+
+
+MANIFEST_TYPES = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json"
+
+
+def publication_gap(repository: str, version: str, client: httpx.Client) -> str | None:
+    """What a published image lacks, as an anonymous user sees it: 'image', 'signature', 'attestation'
+    or None. Raises httpx.HTTPError when the registry cannot say."""
+    host, _, path = repository.partition("/")
+    resp = client.get(f"https://{host}/token", params={"scope": f"repository:{path}:pull"})
+    if resp.status_code in (401, 403, 404):
+        return "image"  # the package does not exist (or is private)
+    resp.raise_for_status()
+    headers = {
+        "Authorization": f"Bearer {resp.json().get('token', '')}",
+        "Accept": f"{MANIFEST_TYPES}, application/vnd.oci.image.manifest.v1+json",
+    }
+
+    def head(tag: str) -> httpx.Response | None:
+        r = client.head(f"https://{host}/v2/{path}/manifests/{tag}", headers=headers)
+        if r.status_code in (401, 403, 404):
+            return None
+        r.raise_for_status()
+        return r
+
+    image = head(version)
+    if image is None:
+        return "image"
+    # Cosign 2 stores them as tags named after the digest
+    digest = image.headers["docker-content-digest"].replace(":", "-")
+    if head(f"{digest}.sig") is None:
+        return "signature"
+    return None if head(f"{digest}.att") else "attestation"
+
+
+def find_unpublished(recipes_dir: Path) -> list[tuple[Path, str]]:
+    """(recipe.yaml, what is missing) for each recipe without a complete published image."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    files = sorted(recipes_dir.glob("*/*/recipe.yaml"))
+    with httpx.Client(timeout=20.0, headers={"User-Agent": "capsideo-robot/1.0"}) as client:
+
+        def check(f: Path) -> str | None:
+            try:
+                return publication_gap(f"{REGISTRY}/{f.parent.parent.name.lower()}", f.parent.name, client)
+            except httpx.HTTPError:
+                return None  # unknown is not missing: checked again on the next run
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            gaps = list(pool.map(check, files))
+    return [(f, gap) for f, gap in zip(files, gaps, strict=True) if gap]

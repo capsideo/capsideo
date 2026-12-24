@@ -37,6 +37,7 @@ def _unescape(command: str, quote: str) -> str | None:
     if quote == '"' and _GROOVY_VAR.search(command):
         return None
     out = command.replace("\\\\", "\x00").replace("\\$", "$").replace(f"\\{quote}", quote)
+    out = out.replace("\\t", "\t").replace("\\n", "\n")  # Groovy escapes: a real tab and newline
     return out.replace("\x00", "\\").strip() or None
 
 
@@ -46,6 +47,8 @@ def _version_commands(main_nf: str) -> dict[str, list[str]]:
     for _, tool, quote, command in _EVAL.findall(main_nf):
         cmd = _unescape(command, quote)
         if cmd:
+            # Nextflow unescapes an eval() command once more before running it
+            cmd = cmd.replace("\\\\", "\\")
             found.setdefault(tool.lower(), []).append(cmd)
     # The stub section repeats the script's heredoc; the script comes first
     for block in re.findall(r"END_VERSIONS(.*?)END_VERSIONS", main_nf, flags=re.DOTALL)[:1]:

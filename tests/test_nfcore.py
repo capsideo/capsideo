@@ -133,7 +133,7 @@ def test_amd64_only(tmp_path):
 
 
 def test_package_without_a_recipe_of_its_name_uses_channeldata(tmp_path, monkeypatch):
-    def no_recipe(name, version=None):
+    def no_recipe(name, version=None, prefer_pypi=True):
         raise ValueError(f"Could not find Bioconda recipe for '{name}'")
 
     monkeypatch.setattr(bot, "scaffold_from_bioconda", no_recipe)
@@ -165,3 +165,64 @@ def test_relax_test(tmp_path):
     assert test["command"] == "command -v plink >/dev/null && ( plink --version 2>&1 | sed 's/^PLINK v//' )"
     assert "expected_output" not in test
     assert not bot.relax_test(p)  # nothing left to relax
+
+
+def test_escapes_in_eval_commands():
+    from capsideo.nfcore import _version_commands
+
+    nf = r"""
+    tuple val("${task.process}"), val('sambamba'), eval("sambamba --version 2>&1 | grep -oPm1 'sambamba \\\\K[0-9.]+'"), topic: versions
+    tuple val("${task.process}"), val('snpeff'), eval("snpEff -version 2>&1 | cut -f 2 -d '\t'"), topic: versions
+"""  # noqa: E501 - as in nf-core/modules
+    assert _version_commands(nf) == {
+        "sambamba": [r"sambamba --version 2>&1 | grep -oPm1 'sambamba \K[0-9.]+'"],
+        "snpeff": ["snpEff -version 2>&1 | cut -f 2 -d '\t'"],
+    }
+
+
+def test_relax_test_finds_the_program(tmp_path):
+    from test_bot import _hub_recipe
+
+    for i, (command, program) in enumerate(
+        [("HOME_DIR=. simpleaf --version", "simpleaf"), ("(atlas 2>&1) | grep Atlas", "atlas")]
+    ):
+        p = _hub_recipe(tmp_path / str(i), "x", "1.0", {"type": "pixi-conda", "conda_packages": ["x==1.0"]})
+        raw = yaml.safe_load(p.read_text())
+        raw["test"] = {"command": command, "expected_output": "1.0"}
+        p.write_text(yaml.safe_dump(raw))
+        assert bot.relax_test(p)
+        assert yaml.safe_load(p.read_text())["test"]["command"].startswith(f"command -v {program} >/dev/null")
+
+
+def test_bioconda_test_replaces_the_command(tmp_path, monkeypatch):
+    from test_bot import _fake, _hub_recipe
+
+    _fake(monkeypatch, test_command="GLIMPSE2_chunk --help")
+    p = _hub_recipe(tmp_path, "glimpse-bio", "2.1.0", {"type": "pixi-conda", "conda_packages": ["glimpse-bio==2.1.0"]})
+    assert bot.use_bioconda_test(p)
+    assert yaml.safe_load(p.read_text())["test"]["command"] == "GLIMPSE2_chunk --help"
+    assert not bot.use_bioconda_test(p)  # already that test
+
+
+def test_unpublished_recipes(tmp_path, monkeypatch):
+    import httpx
+    from test_bot import _hub_recipe
+
+    build = {"type": "pixi-conda", "conda_packages": ["x==1"]}
+    for name in ("complete", "unsigned", "missing", "unknown"):
+        _hub_recipe(tmp_path, name, "1.0", build)
+    digest = {"docker-content-digest": "sha256:ab"}
+
+    def request(self, url, *a, params=None, **k):
+        req = httpx.Request("GET", url)
+        if "unknown" in f"{url}{params}":
+            return httpx.Response(503, request=req)
+        if url.endswith("/token"):
+            return httpx.Response(403 if "missing" in params["scope"] else 200, json={"token": "t"}, request=req)
+        found = url.endswith("/1.0") or "complete" in url
+        return httpx.Response(200 if found else 404, headers=digest, request=req)
+
+    monkeypatch.setattr(httpx.Client, "get", request)
+    monkeypatch.setattr(httpx.Client, "head", request)
+    got = {p.parent.parent.name: gap for p, gap in bot.find_unpublished(tmp_path)}
+    assert got == {"unsigned": "signature", "missing": "image"}  # a registry error is not a gap

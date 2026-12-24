@@ -5,7 +5,7 @@ from capsideo.models import BuildConfig, Recipe, TestConfig
 
 
 def _fake(monkeypatch, test_command="seqkit version"):
-    def scaffold(name, version=None):
+    def scaffold(name, version=None, prefer_pypi=True):
         return Recipe(
             name=name,
             version=version or "2.8.2",

@@ -290,6 +290,16 @@ def publish_command(
     raise RuntimeError(f"Publishing multi-arch images is not supported with '{engine}' (use docker buildx or podman)")
 
 
+def free_docker_space(tag: str) -> None:
+    """Delete a tested image and the default builder's cache: publishing builds again in the buildx
+    builder, and two copies of a large image do not fit on a CI runner's disk."""
+    for cmd in (
+        ["docker", "image", "rm", "--force", tag],
+        ["docker", "buildx", "prune", "--builder", "default", "--all", "--force"],
+    ):
+        subprocess.run(cmd, stdout=subprocess.DEVNULL, check=False)
+
+
 def publish_image(
     dockerfile: Path,
     context: Path,

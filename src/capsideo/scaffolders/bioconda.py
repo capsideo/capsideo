@@ -42,8 +42,41 @@ def clean_jinja_yaml(text: str) -> tuple[str, dict[str, str]]:
     return cleaned, variables
 
 
-def scaffold_from_bioconda(package_name: str, version: str | None = None) -> Recipe:
-    """Fetch meta.yaml from Bioconda GitHub repository and convert to modern Recipe."""
+def choose_test(name: str, test_data: dict, is_python: bool) -> str:
+    """
+    One command that shows the package works, from the `test` section of its Bioconda recipe: a
+    command that runs the tool, else a check that its program exists, else an import (libraries).
+    """
+    commands = test_data.get("commands")
+    runs, exists = [], []
+    for c in commands if isinstance(commands, list) else []:
+        cmd = str(c).strip()
+        # `pip` is not in the images, $PREFIX and the like only exist inside conda-build, and a test
+        # must not depend on a download
+        found = re.fullmatch(r"""test -[xef] ["']?\$\{?PREFIX\}?/bin/([\w.+-]+)["']?""", cmd)
+        if found:
+            exists.append(f"command -v {found.group(1)}")
+        elif cmd and not re.search(rf"{UNRESOLVED}|PREFIX|https?://|^(python -m )?pip\b", cmd):
+            runs.append(cmd)
+    # A recipe may first check a dependency (deeparg: `diamond --help`): prefer the tool itself
+    key = re.sub(r"[^a-z0-9]", "", name.lower())
+    own = [c for c in runs if key in re.sub(r"[^a-z0-9]", "", c.lower())]
+    if chosen := (own or runs or exists):
+        return chosen[0]
+    imports = test_data.get("imports")
+    modules = [str(m) for m in imports if UNRESOLVED not in str(m)] if isinstance(imports, list) else []
+    if modules:
+        return f'python -c "import {modules[0]}"'
+    if is_python:
+        return f'python -c "import {name.replace("-", "_")}"'
+    return f"{name} --version"
+
+
+def scaffold_from_bioconda(package_name: str, version: str | None = None, prefer_pypi: bool = True) -> Recipe:
+    """
+    Fetch meta.yaml from Bioconda GitHub repository and convert to modern Recipe. With `prefer_pypi`,
+    a Python tool that is also on PyPI is installed from there; otherwise always from Bioconda.
+    """
     # Bioconda stores recipes at recipes/{package}/meta.yaml
     url = f"https://raw.githubusercontent.com/bioconda/bioconda-recipes/master/recipes/{package_name}/meta.yaml"
 
@@ -62,14 +95,15 @@ def scaffold_from_bioconda(package_name: str, version: str | None = None) -> Rec
     if not isinstance(data, dict):
         raise ValueError(f"Unexpected Bioconda recipe format for '{package_name}'")
 
-    pkg_info = data.get("package", {})
+    pkg_info = data.get("package") or {}
     # The conda package name is what gets installed; meta.yaml may spell it differently (MitoSAlt)
     name = package_name.lower()
     resolved_version = str(version or pkg_info.get("version") or vars_dict.get("version") or "")
     if not resolved_version or UNRESOLVED in resolved_version:
         raise ValueError(f"Could not determine the version of '{package_name}' from its Bioconda recipe")
 
-    about = data.get("about", {})
+    # A section may be present but empty (`about:` alone), which YAML reads as None
+    about = data.get("about") or {}
     summary = str(about.get("summary") or "").strip()
     if not summary or UNRESOLVED in summary:
         summary = f"{name} bioinformatics tool"
@@ -79,23 +113,22 @@ def scaffold_from_bioconda(package_name: str, version: str | None = None) -> Rec
     license_str = str(about.get("license") or "UNKNOWN")
 
     # Test info
-    test_data = data.get("test", {})
-    test_commands = test_data.get("commands", [])
-    usable = (
-        [str(c) for c in test_commands or [] if UNRESOLVED not in str(c)] if isinstance(test_commands, list) else []
-    )
-    test_cmd = usable[0] if usable else f"{name} --version"
+    test_data = data.get("test")
+    test_data = test_data if isinstance(test_data, dict) else {}
 
     # Check if this is a Python tool or Conda tool
-    build_dict = data.get("build", {})
-    reqs = data.get("requirements", {})
-    run_reqs = reqs.get("run", []) if isinstance(reqs, dict) else []
+    build_dict = data.get("build") or {}
+    reqs = data.get("requirements")
+    run_reqs = (reqs.get("run") or []) if isinstance(reqs, dict) else []
 
     is_python = build_dict.get("noarch") == "python" or any("python" in str(r) for r in run_reqs)
+    # A compiled module names Python among its host requirements (pysam)
+    host_reqs = (reqs.get("host") or []) if isinstance(reqs, dict) else []
+    test_cmd = choose_test(name, test_data, is_python or any(str(r).split()[:1] == ["python"] for r in host_reqs))
 
     # Check if package is actually accessible on PyPI
     has_pypi = False
-    if is_python:
+    if is_python and prefer_pypi:
         try:
             with httpx.Client(timeout=3.0) as client:
                 has_pypi = client.head(f"https://pypi.org/pypi/{name}/json").status_code == 200

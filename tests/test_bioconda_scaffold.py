@@ -63,3 +63,36 @@ def test_unresolvable_version_is_an_error(monkeypatch):
     _serve(monkeypatch, "package:\n  name: x\n  version: {{ GIT_DESCRIBE_TAG }}\n")
     with pytest.raises(ValueError, match="version"):
         bioconda.scaffold_from_bioconda("x")
+
+
+def test_empty_sections_are_accepted(monkeypatch):
+    # diamond, mapad: `run:` with nothing under it; glactools: `about:` or `build:` alone
+    _serve(monkeypatch, "package:\n  name: x\n  version: 1.0\nbuild:\nrequirements:\n  run:\ntest:\nabout:\n")
+    r = bioconda.scaffold_from_bioconda("x")
+    assert (r.version, r.test.command) == ("1.0", "x --version")
+
+
+@pytest.mark.parametrize(
+    ("test", "is_python", "expected"),
+    [
+        ({"commands": ["pip check", "vcf2zarr --help"]}, True, "vcf2zarr --help"),
+        ({"commands": ["test -x ${PREFIX}/bin/vt", 'vt 2>&1 | grep "Help page"']}, False, 'vt 2>&1 | grep "Help page"'),
+        ({"commands": ['test -x "$PREFIX/bin/tabix"']}, False, "command -v tabix"),
+        ({"commands": ["diamond --help", "x -h"]}, True, "x -h"),
+        ({"commands": ["wget https://example.org/x.vcf", "xsort -h"]}, False, "xsort -h"),
+        ({"imports": ["pangolin_data"]}, True, 'python -c "import pangolin_data"'),
+        ({}, True, 'python -c "import x"'),
+        ({}, False, "x --version"),
+    ],
+)
+def test_choice_of_test(test, is_python, expected):
+    assert bioconda.choose_test("x", test, is_python) == expected
+
+
+def test_pypi_only_when_preferred(monkeypatch):
+    _serve(monkeypatch, "package:\n  name: x\n  version: 1.0\nrequirements:\n  run:\n    - python\n")
+    monkeypatch.setattr(
+        httpx.Client, "head", lambda self, url, *a, **k: httpx.Response(200, request=httpx.Request("HEAD", url))
+    )
+    assert bioconda.scaffold_from_bioconda("x").build.package == "x==1.0"
+    assert bioconda.scaffold_from_bioconda("x", prefer_pypi=False).build.conda_packages == ["x==1.0"]
