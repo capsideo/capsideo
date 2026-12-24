@@ -58,7 +58,9 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           branch: bot/bump-pins
           delete-branch: true
-          add-paths: src/capsideo/builders/dockerfile_gen.py
+          add-paths: |
+            src/capsideo/builders/dockerfile_gen.py
+            tests/golden
           commit-message: "chore(pins): refresh base-image digests and apt snapshot"
           title: "chore(pins): refresh base-image digests and apt snapshot"
           body-path: ${{ runner.temp }}/pr-body.md

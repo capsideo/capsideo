@@ -278,7 +278,7 @@ RUN pixi install --locked
 FROM ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 AS uv_bin
 
 # ---- Builder: same image as runtime, so the venv's interpreter exists in both stages ----
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS python_builder
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS python_builder
 COPY --from=uv_bin /uv /uvx /bin/
 
 ARG SOURCE_DATE_EPOCH=1700000000
@@ -287,17 +287,17 @@ ENV UV_PYTHON_PREFERENCE=only-system \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
-# Freeze apt to snapshot.debian.org/20261213T000000Z for reproducible system packages
+# Freeze apt to snapshot.debian.org/20261221T000000Z for reproducible system packages
 RUN printf '%s\n' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian/20261213T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian/20261221T000000Z' \
         'Suites: bookworm bookworm-updates' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
         'Check-Valid-Until: no' \
         '' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian-security/20261213T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian-security/20261221T000000Z' \
         'Suites: bookworm-security' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
@@ -1333,21 +1333,21 @@ RUN uv pip install --no-cache --require-hashes -r /build/requirements.lock \
 #     the recipe's declared runtime dependencies, each with its dependency closure.
 # Packages are unpacked without maintainer scripts and recorded in /var/lib/dpkg/status.d/, so
 # SBOM generators and vulnerability scanners still see every installed package and version.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS rootfs
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS rootfs
 
 ARG SOURCE_DATE_EPOCH=1700000000
 
-# Freeze apt to snapshot.debian.org/20261213T000000Z for reproducible system packages
+# Freeze apt to snapshot.debian.org/20261221T000000Z for reproducible system packages
 RUN printf '%s\n' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian/20261213T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian/20261221T000000Z' \
         'Suites: bookworm bookworm-updates' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
         'Check-Valid-Until: no' \
         '' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian-security/20261213T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian-security/20261221T000000Z' \
         'Suites: bookworm-security' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
