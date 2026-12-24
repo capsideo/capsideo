@@ -53,7 +53,7 @@ DEFAULT_PYTHON_VERSION = "3.12"
 
 # snapshot.debian.org timestamp for apt. Must be newer than the base images above
 # (bump together with the digests to pick up security updates).
-DEFAULT_APT_SNAPSHOT = "20261221T000000Z"
+DEFAULT_APT_SNAPSHOT = "20261224T000000Z"
 DEBIAN_SUITE = "bookworm"
 DEFAULT_SOURCE_DATE_EPOCH = 1700000000
 

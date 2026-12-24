@@ -470,17 +470,17 @@ FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0
 
 ARG SOURCE_DATE_EPOCH=1700000000
 
-# Freeze apt to snapshot.debian.org/20261221T000000Z for reproducible system packages
+# Freeze apt to snapshot.debian.org/20261224T000000Z for reproducible system packages
 RUN printf '%s\n' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian/20261221T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian/20261224T000000Z' \
         'Suites: bookworm bookworm-updates' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
         'Check-Valid-Until: no' \
         '' \
         'Types: deb' \
-        'URIs: http://snapshot.debian.org/archive/debian-security/20261221T000000Z' \
+        'URIs: http://snapshot.debian.org/archive/debian-security/20261224T000000Z' \
         'Suites: bookworm-security' \
         'Components: main' \
         'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' \
